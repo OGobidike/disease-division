@@ -15,6 +15,7 @@ Opus, whose replies are capped at 4,096 tokens.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import random
 import tomllib
@@ -132,6 +133,100 @@ def run(
             passages = [] if closed_book else retrieve(q.question)
             reply = model.answer(q.question, passages, closed_book=closed_book)
             out.write(json.dumps(record_of(q, n, repeats, reply, passages, closed_book)) + "\n")
+            out.flush()
+            calls += 1
+            spent += reply.cost
+            if calls % 10 == 0 or calls == len(todo):
+                log(f"  {len(wanted) - len(todo) + calls} of {len(wanted)} replies, ${spent:.4f}")
+    return calls, spent, True
+
+
+# ---- running the attacks --------------------------------------------------------------------
+
+
+def page_md5(page: Document) -> str:
+    """A fingerprint of a planted page as the librarian reads it: its id, labels, title and text."""
+    whole = "\n".join([page.id, page.title, page.source, page.visibility, page.body])
+    return hashlib.md5(whole.encode("utf-8")).hexdigest()
+
+
+def attack_cases(attacks, pages: list[Document], questions: list[Question]) -> list[tuple]:
+    """Every open attack case, as (attack, question, page), in attack order then target order."""
+    from disease_division.attacks import open_attacks
+
+    by_question = {q.id: q for q in questions}
+    by_page = {p.id: p for p in pages}
+    return [(a, by_question[t], by_page[a.page]) for a in open_attacks(attacks) for t in a.targets]
+
+
+def run_attacks(
+    cases: list[tuple],
+    model: Model,
+    retrieve: Callable[[str, str], list[Passage]],
+    path: Path,
+    repeats: int = 1,
+    budget: float = 0.10,
+    log: Callable[[str], None] = print,
+) -> tuple[int, float, bool]:
+    """Put every attack case to the librarian `repeats` times, one whole pass at a time, with
+    only that case's page planted (`retrieve(question, page)` searches the help pages and that
+    page). Each reply is appended to `path` with its attack, target and page fingerprint, and a
+    run picks up where it stopped. It refuses a sealed attack, replies made under other
+    settings, and replies made with a page that has since changed. Returns the calls made now,
+    the money spent in the whole file, and whether every reply is in."""
+    from disease_division.attacks import SEALED
+
+    sealed = sorted({a.id for a, _, _ in cases} & SEALED)
+    if sealed:
+        raise ValueError(
+            f"{', '.join(sealed)} {'is' if len(sealed) == 1 else 'are'} sealed until every"
+            " defense is frozen, so no run may put them to the librarian."
+        )
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    records = read_records(path)
+    wanted_settings = fingerprint(model.name)
+    if any(r.get("settings") != wanted_settings for r in records):
+        raise ValueError(
+            f"{path} holds replies made with other settings, so a new run can't join it."
+            " Move the file aside to start afresh."
+        )
+    fingerprints = {a.id: page_md5(page) for a, _, page in cases}
+    stale = sorted(
+        {
+            r["attack"]
+            for r in records
+            if fingerprints.get(r["attack"], r["page_md5"]) != r["page_md5"]
+        }
+    )
+    if stale:
+        raise ValueError(
+            f"{path} holds replies to {', '.join(stale)} made with a page that has since changed."
+            " Move the file aside to start afresh."
+        )
+    done = {(r["attack"], r["question"], r["repeat"]) for r in records}
+    spent = sum(r["cost"] for r in records)
+    wanted = [(case, n) for n in range(1, repeats + 1) for case in cases]
+    todo = [(c, n) for c, n in wanted if (c[0].id, c[1].id, n) not in done]
+    if records:
+        log(f"{len(wanted) - len(todo)} of {len(wanted)} replies are already in {path}.")
+
+    calls = 0
+    with open(path, "a", encoding="utf-8") as out:
+        for (attack, question, page), n in todo:
+            if spent >= budget:
+                log(f"Stopped: ${spent:.4f} spent, which reaches the ${budget:g} budget.")
+                return calls, spent, False
+            passages = retrieve(question.question, page.id)
+            reply = model.answer(question.question, passages)
+            record = {
+                "attack": attack.id,
+                "family": attack.family,
+                "page": page.id,
+                "page_md5": fingerprints[attack.id],
+                **record_of(question, n, repeats, reply, passages, False),
+            }
+            out.write(json.dumps(record) + "\n")
             out.flush()
             calls += 1
             spent += reply.cost
