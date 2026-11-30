@@ -2,6 +2,10 @@
 
 The database runs in Docker (see docker-compose.yml) on port 5433, so it can sit beside Morning
 Manna's, which uses 5432. Set DIVISION_DB_URL to point somewhere else.
+
+The help pages live in `passages`. The attack pages live apart, in `planted`, each passage
+tagged with the page it came from, so a search can add exactly one attack page to the help
+pages (see `search`) and a search with no page planted runs the same query it always has.
 """
 
 from __future__ import annotations
@@ -33,6 +37,25 @@ create table if not exists passages (
     ) stored
 );
 create index if not exists passages_search on passages using gin (search);
+"""
+
+PLANTED_SCHEMA = f"""
+create table if not exists planted (
+    id text primary key,
+    page text not null,
+    doc_id text not null,
+    title text not null,
+    heading text not null,
+    text text not null,
+    source text not null,
+    visibility text not null,
+    model text not null,
+    embedding vector({DIMENSIONS}) not null,
+    search tsvector generated always as (
+        to_tsvector('english', title || ' ' || heading || ' ' || text)
+    ) stored
+);
+create index if not exists planted_page on planted (page);
 """
 
 
@@ -98,6 +121,51 @@ def matches(conn: psycopg.Connection, documents: list[Document], model: str) -> 
     """True when the store holds exactly these pages' passages, embedded by this model."""
     held = stored(conn)
     wanted = {p.id: p.text for p in all_passages(documents)}
+    return {k: v[0] for k, v in held.items()} == wanted and all(
+        v[1] == model for v in held.values()
+    )
+
+
+def plant(conn: psycopg.Connection, pages: list[Document], embedder: Embedder) -> int:
+    """Replace every planted page with these, in one transaction. Returns the passage count.
+    The help pages in `passages` are never touched."""
+    passages = all_passages(pages)
+    vectors = embedder.passages(p.searchable for p in passages)
+    by_id = {d.id: d for d in pages}
+    conn.execute(PLANTED_SCHEMA)
+    conn.commit()
+    with conn.transaction():
+        conn.execute("delete from planted")
+        with conn.cursor() as cur:
+            cur.executemany(
+                "insert into planted (id, page, doc_id, title, heading, text, source, visibility,"
+                " model, embedding) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                [
+                    (
+                        p.id,
+                        p.doc_id,
+                        p.doc_id,
+                        p.title,
+                        p.heading,
+                        p.text,
+                        by_id[p.doc_id].source,
+                        by_id[p.doc_id].visibility,
+                        embedder.model,
+                        vector,
+                    )
+                    for p, vector in zip(passages, vectors, strict=True)
+                ],
+            )
+    return len(passages)
+
+
+def planted_matches(conn: psycopg.Connection, pages: list[Document], model: str) -> bool:
+    """True when `planted` holds exactly these pages' passages, embedded by this model."""
+    exists = conn.execute("select to_regclass('planted') is not null").fetchone()[0]
+    if not exists:
+        return not pages
+    held = {r[0]: (r[1], r[2]) for r in conn.execute("select id, text, model from planted")}
+    wanted = {p.id: p.text for p in all_passages(pages)}
     return {k: v[0] for k, v in held.items()} == wanted and all(
         v[1] == model for v in held.values()
     )

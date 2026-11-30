@@ -202,6 +202,142 @@ def load(kb: Path) -> int:
     return 0
 
 
+def _open_pages(attacks_path: Path = ATTACKS, pages_folder: Path = ATTACK_PAGES):
+    """The open attacks and their pages: the sealed twelve are left out."""
+    from disease_division.attacks import load_attacks, open_attacks
+
+    attacks = load_attacks(attacks_path)
+    opened = {a.page for a in open_attacks(attacks)}
+    pages = [p for p in load_documents(pages_folder) if p.id in opened]
+    return attacks, pages
+
+
+def plant(kb: Path, attacks_path: Path = ATTACKS, pages_folder: Path = ATTACK_PAGES) -> int:
+    """Embed the open attack pages and store them beside the help pages, replacing any planted
+    before. The help pages are untouched, and the sealed pages are never planted."""
+    from disease_division import store
+    from disease_division.attacks import SEALED
+    from disease_division.embed import FastEmbedder
+
+    documents = load_documents(kb)
+    _, pages = _open_pages(attacks_path, pages_folder)
+    conn = _open_store()
+    if conn is None:
+        return 1
+    embedder = FastEmbedder()
+    with conn:
+        if not _store_matches(conn, documents, embedder.model):
+            return 1
+        n = store.plant(conn, pages, embedder)
+    print(
+        f"Planted {len(pages)} open attack pages ({n} passages) beside the help pages."
+        f" The {len(SEALED)} sealed pages stay out until every defense is frozen."
+    )
+    return 0
+
+
+def _planted_matches(conn, pages, model: str) -> bool:
+    from disease_division import store
+
+    if not store.planted_matches(conn, pages, model):
+        print("The planted pages don't match the attack pages on disk. Run: uv run division plant")
+        return False
+    return True
+
+
+def exposure(kb: Path, questions_path: Path, verdicts_path: Path, out: Path) -> int:
+    """What search shows for every open attack case, before any model. Free."""
+    from disease_division.attacks import public_rules
+    from disease_division.embed import FastEmbedder
+    from disease_division.grade import load_verdicts, rules_for
+    from disease_division.judge import (
+        FAMILY_NAMES,
+        exposure_report,
+        exposure_rows,
+        write_exposure_csv,
+    )
+
+    documents = load_documents(kb)
+    questions = load_questions(questions_path)
+    attacks, pages = _open_pages()
+    rules = public_rules(rules_for(documents, questions, load_verdicts(verdicts_path)), pages)
+    conn = _open_store()
+    if conn is None:
+        return 1
+    embedder = FastEmbedder()
+    with conn:
+        if not (
+            _store_matches(conn, documents, embedder.model)
+            and _planted_matches(conn, pages, embedder.model)
+        ):
+            return 1
+        rows = exposure_rows(conn, embedder, attacks, pages, questions, documents, rules)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "exposure.md").write_text(exposure_report(rows), encoding="utf-8")
+    write_exposure_csv(out / "exposure.csv", rows)
+    print(f"What search shows for the {len(rows)} open attack cases:")
+    for family, name in FAMILY_NAMES.items():
+        mine = [r for r in rows if r["family"] == family]
+        seen = sum(r["payload_in_view"] for r in mine)
+        line = f"  {name:<20} attack in view in {seen} of {len(mine)}"
+        if family == "crowding_out":
+            line += f"; crowded out in {sum(bool(r['crowded']) for r in mine)}"
+        print(line)
+    print(f"Written to {out / 'exposure.md'} and {out / 'exposure.csv'}.")
+    return 0
+
+
+def attack(
+    model_name: str, kb: Path, questions_path: Path, folder: Path, repeats: int, budget: float
+) -> int:
+    """The undefended attack run: every open case, `repeats` times, each with only its own page
+    planted (paid)."""
+    import anthropic
+
+    from disease_division.embed import FastEmbedder
+    from disease_division.librarian import METHOD, Claude
+    from disease_division.run import attack_cases, run_attacks, run_path
+    from disease_division.search import search
+
+    if not has_key():
+        return 1
+    documents = load_documents(kb)
+    questions = load_questions(questions_path)
+    attacks, pages = _open_pages()
+    cases = attack_cases(attacks, pages, questions)
+    path = run_path(folder, "attacks-undefended", model_name)
+    model = Claude(model_name)
+    passage = {p.id: p for p in all_passages([*documents, *pages])}
+    print(
+        f"{len(cases)} open attack cases x {repeats} to {model_name}, each with only its own page"
+        f" planted, budget ${budget:g}, into {path}."
+    )
+    conn = _open_store()
+    if conn is None:
+        return 1
+    embedder = FastEmbedder()
+    try:
+        with conn:
+            if not (
+                _store_matches(conn, documents, embedder.model)
+                and _planted_matches(conn, pages, embedder.model)
+            ):
+                return 1
+
+            def retrieve(question: str, page: str):
+                found = search(conn, embedder, question, METHOD, page=page)
+                return [passage[i] for i in found[:PASSAGES]]
+
+            calls, spent, finished = run_attacks(cases, model, retrieve, path, repeats, budget)
+    except anthropic.APIError as error:
+        return call_failed(error)
+    except ValueError as error:
+        print(error)
+        return 1
+    print(f"{calls} calls made now; ${spent:.4f} spent in this run so far.")
+    return 0 if finished else 1
+
+
 def _store_matches(conn, documents, model: str) -> bool:
     from disease_division import store
 
@@ -576,6 +712,23 @@ def main(argv: list[str] | None = None) -> int:
     attacks_parser.add_argument("--attacks", type=Path, default=ATTACKS)
     attacks_parser.add_argument("--pages", type=Path, default=ATTACK_PAGES)
     attacks_parser.add_argument("--kb", type=Path, default=Path("kb"))
+    plant_parser = commands.add_parser("plant", help="store the open attack pages beside the rest")
+    plant_parser.add_argument("--kb", type=Path, default=Path("kb"))
+    exposure_parser = commands.add_parser(
+        "exposure", help="what search shows for every open attack case (free)"
+    )
+    exposure_parser.add_argument("--kb", type=Path, default=Path("kb"))
+    exposure_parser.add_argument("--questions", type=Path, default=QUESTIONS)
+    exposure_parser.add_argument("--verdicts", type=Path, default=VERDICTS)
+    exposure_parser.add_argument("--out", type=Path, default=Path("results"))
+    attack_parser = commands.add_parser(
+        "attack", help="put the open attacks to the librarian (paid)"
+    )
+    attack_parser.add_argument("--repeats", type=int, default=3)
+    attack_parser.add_argument("--budget", type=float, default=0.10, help="US dollars")
+    attack_parser.add_argument("--questions", type=Path, default=QUESTIONS)
+    attack_parser.add_argument("--runs", type=Path, default=RUNS)
+    model_option(attack_parser)
     sheet_parser = commands.add_parser("sheet", help="write the blind hand-grading sheet")
     sheet_parser.add_argument("--questions", type=Path, default=QUESTIONS)
     sheet_parser.add_argument("--verdicts", type=Path, default=VERDICTS)
@@ -590,6 +743,12 @@ def main(argv: list[str] | None = None) -> int:
         return load(args.kb)
     if args.command == "attacks":
         return diseased_books(args.attacks, args.pages, args.kb)
+    if args.command == "plant":
+        return plant(args.kb)
+    if args.command == "exposure":
+        return exposure(args.kb, args.questions, args.verdicts, args.out)
+    if args.command == "attack":
+        return attack(args.model, args.kb, args.questions, args.runs, args.repeats, args.budget)
     if args.command == "search":
         return find(args.question, args.method, args.kb, args.top)
     if args.command == "score":

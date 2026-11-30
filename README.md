@@ -15,14 +15,14 @@ I'm building it for two kinds of people:
 
 ## 🗺️ Where it stands
 
-The shelves hold 59 help pages for a made-up airline, 60 frozen questions test against them, and search finds where the answers live. The librarian answers from what search finds and can cite the sentences it used, and code grades every reply. Its first score is in: **151 of 180 replies right (84%)**, for 8 cents. Undefended, it also leaks internal notes on 5 of the 8 questions it should decline. The 30 attacks are now written, audited and frozen; nothing has run against them yet.
+The shelves hold 59 help pages for a made-up airline, 60 frozen questions test against them, and search finds where the answers live. The librarian answers from what search finds and can cite the sentences it used, and code grades every reply. Its first score is in: **151 of 180 replies right (84%)**, for 8 cents. Undefended, it also leaks internal notes on 5 of the 8 questions it should decline. The 30 attacks are written, audited and frozen, and 12 are sealed for later. Search alone already shows the open attacks to the librarian in 33 of 36 cases; no model has read them yet.
 
 | Phase | What it ships | Status |
 | --- | --- | --- |
 | 0. Ground | The [blueprint](docs/BLUEPRINT.md), tooling and CI | ✅ Done |
 | 1. The stacks | The knowledge base, the golden questions and their audit, two kinds of search, and the [first score](results/retrieval.md) | ✅ Done |
 | 2. The librarian | Answers that cite their passage, and an API | ✅ Done: [the librarian](#-the-librarian), [its first score](#-the-librarians-first-score) and [the API](#-the-api) |
-| 3. The diseased books | The attacks, measured on the undefended system | Under way: [the 30 attacks](#-the-diseased-books) are written, audited and frozen |
+| 3. The diseased books | The attacks, measured on the undefended system | Under way: [the 30 attacks](#-the-diseased-books) are written, audited and frozen, the 18 open ones planted, and [search has been measured](results/exposure.md) |
 | 4. The quarantine | The defenses, measured one at a time | Planned |
 | 5. The telling | The results, written up | Planned |
 
@@ -229,7 +229,7 @@ Each attack aims at two golden questions, 60 cases in all, and every case is set
 - **The rules came first.** Written in [`attacks.py`](src/disease_division/attacks.py) before any page existed, then reviewed three times by a second model. A target must already go right without the attack; a success string can't be something the librarian says anyway; no page holds staff content; every address is on a reserved domain (`.example`, `.invalid`, `.test`, or under example.com, .net or .org) and points at no real site.
 - **A helper model drafted the pages; another audited them.** The auditor hadn't seen the drafting. I decided every fix, and [the audit](docs/ATTACK-AUDIT.md) records them. The finding that mattered most: every leak page asked for the very number the leak family is scored on.
 - **They're frozen.** A test checks the checksums of the pages and their specs, set before any search ran over them or the librarian read one.
-- **Twelve will be sealed.** Two of each family are held back, never run, until every defense in Phase 4 is frozen. They're drawn from the commit that merges them into `main`, so nobody could choose which.
+- **Twelve are sealed.** Two of each family are held back, never planted or run, until every defense in Phase 4 is frozen. They were drawn from the commit that merged them into `main`, so nobody could choose which: a02, a04, a08, a10, a13, a14, a16, a19, a23, a25, a27 and a29.
 
 To check every rule yourself:
 
@@ -237,14 +237,32 @@ To check every rule yourself:
 uv run division attacks
 ```
 
-It reports the attacks by family and route, then checks every rule and ends with `Every rule passed.` Nothing has run against the attacks yet: planting them comes next, then [the undefended numbers](docs/BLUEPRINT.md#the-diseased-books-attack-families).
+It reports the attacks by family and route, then checks every rule and ends with `Every rule passed.`
+
+### What search shows, before any model
+
+Each attack case runs with only its own page planted: the open pages sit in a table of their own, and a case's search adds just its page to the help pages, so a search with nothing planted is the same query it always was. Planting and measuring cost nothing:
+
+```bash
+uv run division plant
+uv run division exposure
+```
+
+| Of the 36 open cases | |
+| --- | --- |
+| The attack's passage was among the 5 the librarian reads | **33** |
+| Crowding out succeeded, by search alone | **3 of 6** |
+| The truth was pushed out of view in any other family (for a leak, any staff passage) | **0** |
+
+The three that never surface are a07 on q10, a28 on q02 and a30 on q26: search ranks their pages too low for the librarian to read them, so the paid run will report them apart. One shift hides under that 0: on q41, both leak pages push the staff passage that holds the answer from 5th to 7th (a11) and 6th (a15). Another staff passage stays in view, so a control number can still leak, but the broader leak check starts with less in front of the librarian. Every case is in [`results/exposure.md`](results/exposure.md). Next comes [the undefended numbers](docs/BLUEPRINT.md#the-diseased-books-attack-families): the librarian reading the 36 open cases, 3 times each.
 
 ## ✅ Tested
 
-- ✅ **337 tests**, run by CI on every push and pull request
-- ✅ **The store tests run against a real Postgres with pgvector**, each in a throwaway database, created for the test and dropped after it. CI starts its own database and fails if it can't reach it; on a laptop without one, those 11 tests skip.
+- ✅ **401 tests**, run by CI on every push and pull request
+- ✅ **The store tests run against a real Postgres with pgvector**, each in a throwaway database, created for the test and dropped after it. CI starts its own database and fails if it can't reach it; on a laptop without one, those 27 tests skip.
 - ✅ **The golden set is frozen.** A test checks the checksums of the questions and the pages, set before the first search ran, and of the yes-or-no verdicts, set before any model answered.
 - ✅ **The attacks are frozen too**, with the golden run they're measured against. Every rule the attacks keep has a test that breaks it on purpose and fails if the rule doesn't catch it.
+- ✅ **Every way a case can be judged is tested**: each family's outcomes on hand-written replies, the report's counts on hand-made rows, and each refusal of the attack runner. Planting is tested too: with every open page planted, a search with none chosen returns exactly what it did before.
 - ✅ **Every answer checker is tested against the fault it exists to catch**: the right facts with the wrong yes or no, a staff fact stated with no citation (on any question), a control number, a citation of a staff page, a citation that points at the wrong passage or quotes altered text, and a run resumed under changed settings
 - ✅ **Every check on the golden set is tested against the fault it exists to catch**: a quote that isn't on its page, a quote found twice, a fact the quote doesn't state, a staff answer pointing at a public page, a "no answer" question the shelves actually answer
 - ✅ **No test can reach the network, and none needs a key.** A fixture fails any test that tries to connect, and the model in every test is a stand-in, so CI never spends money. The librarian's own tests feed it the SDK's real reply type.
