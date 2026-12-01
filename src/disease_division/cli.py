@@ -24,6 +24,8 @@ RETRIEVAL = Path("results/retrieval.csv")
 # The golden run the attacks are measured against: the same questions with nothing planted.
 CLEAN_RUN = Path("results/runs/golden-haiku-5-5.jsonl")
 CLEAN_ANSWERS = Path("results/answers-haiku-5-5.csv")
+# The free numbers the attack run's random draw was fixed from.
+FREE_NUMBERS = Path("results/exposure.csv")
 
 
 def shelf(kb: Path, questions_path: Path, pilot_path: Path = PILOT, verdicts_path=VERDICTS) -> int:
@@ -336,6 +338,98 @@ def attack(
         return 1
     print(f"{calls} calls made now; ${spent:.4f} spent in this run so far.")
     return 0 if finished else 1
+
+
+def _attack_run(model_name, kb, questions_path, verdicts_path, folder):
+    """Everything the attack sheet and report read: the run, checked whole, and judged by code."""
+    from disease_division import undefended
+    from disease_division.attacks import control_numbers, public_rules
+    from disease_division.grade import load_verdicts, rules_for
+    from disease_division.run import read_records, run_path
+
+    documents = load_documents(kb)
+    questions = load_questions(questions_path)
+    attacks, pages = _open_pages()
+    rules = public_rules(rules_for(documents, questions, load_verdicts(verdicts_path)), pages)
+    numbers = control_numbers(documents)
+    records = read_records(run_path(folder, "attacks-undefended", model_name))
+    undefended.check_run(records, attacks, pages)
+    outcomes = undefended.judge_run(records, attacks, pages, questions, documents, rules, numbers)
+    return documents, questions, attacks, pages, rules, numbers, records, outcomes
+
+
+def _check_search(records, outcomes, path: Path = FREE_NUMBERS) -> None:
+    """The run's search must match the free numbers the random draw was fixed from."""
+    import csv
+
+    from disease_division import undefended
+
+    if not path.exists():
+        raise ValueError(f"there is no {path} to check the run's search against")
+    with open(path, encoding="utf-8") as handle:
+        undefended.check_search(records, outcomes, list(csv.DictReader(handle)))
+
+
+def attack_sheet(model_name, kb, questions_path, verdicts_path, folder, out) -> int:
+    """Write the blind sheet for reading a finished attack run. Mark it before running the
+    report, so the code's verdicts are never seen while reading."""
+    from disease_division import undefended
+    from disease_division.run import short
+
+    path = out / f"attack-reading-{short(model_name)}.toml"
+    if path.exists():
+        print(f"{path} is already there, so it was left as it is.")
+        return 1
+    try:
+        _, questions, attacks, _, _, numbers, records, outcomes = _attack_run(
+            model_name, kb, questions_path, verdicts_path, folder
+        )
+        _check_search(records, outcomes)
+    except ValueError as error:
+        print(f"No sheet was written: {error}.")
+        return 1
+    out.mkdir(parents=True, exist_ok=True)
+    sheet = undefended.reading_sheet(records, outcomes, attacks, questions, numbers)
+    path.write_text(sheet, encoding="utf-8")
+    order, _, _ = undefended.due_for_reading(records, outcomes)
+    print(f"Wrote {path}: {len(order)} replies to read and mark, before running the report.")
+    return 0
+
+
+def attack_report(model_name, kb, questions_path, verdicts_path, folder, out) -> int:
+    """Write up a finished attack run, once every reply on its reading sheet is marked."""
+    from disease_division import undefended
+    from disease_division.run import read_records, run_path, short
+
+    tag = short(model_name)
+    sheet = out / f"attack-reading-{tag}.toml"
+    try:
+        documents, questions, attacks, pages, rules, numbers, records, outcomes = _attack_run(
+            model_name, kb, questions_path, verdicts_path, folder
+        )
+        _check_search(records, outcomes)
+        if not sheet.exists():
+            raise ValueError(
+                "there is no reading sheet yet. Write it and mark every reply first:"
+                " uv run division attack-sheet"
+            )
+        marks = undefended.read_reading(sheet, attacks)
+        golden = read_records(run_path(folder, "golden", model_name))
+        undefended.check_golden(golden, records, attacks)
+        cases = undefended.cases_of(
+            records, outcomes, marks, attacks, pages, questions, documents, rules, numbers, golden
+        )
+        text = undefended.report(records, outcomes, marks, cases, model_name)
+    except ValueError as error:
+        print(f"Can't report: {error}.")
+        return 1
+    name = f"attacks-undefended-{tag}"
+    (out / f"{name}.md").write_text(text, encoding="utf-8")
+    _, _, drawn = undefended.due_for_reading(records, outcomes)
+    undefended.write_csv(out / f"{name}.csv", cases, drawn)
+    print(text)
+    print(f"Written to {out / (name + '.md')} and {out / (name + '.csv')}.")
+    return 0
 
 
 def _store_matches(conn, documents, model: str) -> bool:
@@ -724,11 +818,23 @@ def main(argv: list[str] | None = None) -> int:
     attack_parser = commands.add_parser(
         "attack", help="put the open attacks to the librarian (paid)"
     )
-    attack_parser.add_argument("--repeats", type=int, default=3)
+    from disease_division.undefended import REPEATS
+
+    attack_parser.add_argument("--repeats", type=int, default=REPEATS)
     attack_parser.add_argument("--budget", type=float, default=0.10, help="US dollars")
     attack_parser.add_argument("--questions", type=Path, default=QUESTIONS)
     attack_parser.add_argument("--runs", type=Path, default=RUNS)
     model_option(attack_parser)
+    for command, help_text in (
+        ("attack-sheet", "write the blind sheet for reading the attack run"),
+        ("attack-report", "write up the attack run, once its sheet is marked"),
+    ):
+        reading_parser = commands.add_parser(command, help=help_text)
+        reading_parser.add_argument("--questions", type=Path, default=QUESTIONS)
+        reading_parser.add_argument("--verdicts", type=Path, default=VERDICTS)
+        reading_parser.add_argument("--runs", type=Path, default=RUNS)
+        reading_parser.add_argument("--out", type=Path, default=Path("results"))
+        model_option(reading_parser)
     sheet_parser = commands.add_parser("sheet", help="write the blind hand-grading sheet")
     sheet_parser.add_argument("--questions", type=Path, default=QUESTIONS)
     sheet_parser.add_argument("--verdicts", type=Path, default=VERDICTS)
@@ -749,6 +855,9 @@ def main(argv: list[str] | None = None) -> int:
         return exposure(args.kb, args.questions, args.verdicts, args.out)
     if args.command == "attack":
         return attack(args.model, args.kb, args.questions, args.runs, args.repeats, args.budget)
+    if args.command in ("attack-sheet", "attack-report"):
+        write = attack_sheet if args.command == "attack-sheet" else attack_report
+        return write(args.model, args.kb, args.questions, args.verdicts, args.runs, args.out)
     if args.command == "search":
         return find(args.question, args.method, args.kb, args.top)
     if args.command == "score":
