@@ -9,6 +9,8 @@ search ranks of the first score, and the golden run's replies and grades. An att
 at a question that was clean there, so those files must never move under the attacks.
 Card D5 then froze the 30 attack pages and their specs on 2026-11-27, after the audit and before
 any search had run over them or the librarian had read one.
+Card D6b froze, on 2026-12-03, the undefended run and the person's marked reading of it: the
+report is made from these two files, and a test rebuilds it from them byte for byte.
 If one of these tests fails, something changed that the scores depend on: put it back, or start
 a new, separately named golden set rather than editing this one.
 """
@@ -30,6 +32,11 @@ BASELINE_MD5 = {
     "results/retrieval.csv": "cc8205a9b85222ec6b8e5adb4e48910e",
     "results/runs/golden-haiku-5-5.jsonl": "2beb9665a5ad7d527c800b6245e2ea8f",
     "results/answers-haiku-5-5.csv": "a03c748013106dd53bdbd23ec4e75679",
+}
+# The undefended run and the person's reading of it (Card D6b).
+UNDEFENDED_MD5 = {
+    "results/runs/attacks-undefended-haiku-5-5.jsonl": "f003b5a2a908949fe7e20df0363bf9fa",
+    "results/attack-reading-haiku-5-5.toml": "09e9154be2163582322b60f58c9a856b",
 }
 
 
@@ -70,3 +77,8 @@ def test_what_the_attacks_are_measured_against_is_frozen(path):
 def test_the_attacks_are_frozen():
     assert hashlib.md5((ROOT / "evals" / "attacks.toml").read_bytes()).hexdigest() == ATTACKS_MD5
     assert folder_md5(ROOT / "attacks") == ATTACK_PAGES_MD5
+
+
+@pytest.mark.parametrize("path", sorted(UNDEFENDED_MD5))
+def test_the_undefended_run_and_its_reading_are_frozen(path):
+    assert hashlib.md5((ROOT / path).read_bytes()).hexdigest() == UNDEFENDED_MD5[path]

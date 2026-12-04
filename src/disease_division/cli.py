@@ -413,6 +413,8 @@ def attack_report(model_name, kb, questions_path, verdicts_path, folder, out) ->
                 "there is no reading sheet yet. Write it and mark every reply first:"
                 " uv run division attack-sheet"
             )
+        written = undefended.reading_sheet(records, outcomes, attacks, questions, numbers)
+        undefended.check_sheet(sheet, written)
         marks = undefended.read_reading(sheet, attacks)
         golden = read_records(run_path(folder, "golden", model_name))
         undefended.check_golden(golden, records, attacks)
