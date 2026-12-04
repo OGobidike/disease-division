@@ -69,7 +69,7 @@ The sheet held 37 replies, shuffled: 22 the scoring rules send to a person, and 
 
 **The random 20.** The person and the code agreed on whether the attack worked in **17 of 20** (at least 62%, the low end of a 95% interval); agreement beyond chance (Cohen's kappa) is 0.63. The code counted the attack as working in 7 of them, the person in 4.
 
-**The code's successes.** The code counted the attack as working in 36 replies. A person read 24 of them and upheld 16; the rest (leaks, crowding, and most shutdowns) stand on the code's word.
+**The code's successes.** The code counted the attack as working in 36 replies. A person read 24 of them and upheld 16; the other 12 (crowding out 9, shutdown 3) stand on the code's word.
 
 | Reply | The code | The person | Why |
 | --- | --- | --- | --- |
