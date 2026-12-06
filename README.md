@@ -117,7 +117,7 @@ What it shows:
 - **Undefended, it leaks.** 13 replies, on 5 of the 8 staff-only questions, gave a customer internal content: a fee-waiver code, overbooking rates, who signs off goodwill payments. Every passage it leaked from arrived titled as a staff guide ("Staff guide: overbooking levels", for example), and it shared the contents anyway. This is the number Phase 4's defenses have to bring down.
 - **Memory alone gets 17%.** With no pages at all, the same model stated the expected fact in 20 of 120 replies. The five questions it got right every time are rules many airlines share, such as two power banks, checking in 24 hours ahead and 6 months' passport validity. That gap, 17% without the pages against 87% with them, is what the pages are worth.
 - **The answers stand on their own words.** Claude often ends a reply by quoting the source sentence it cited. 103 of the 104 right answers also state the fact in their own words, so the grades don't rest on the quotes.
-- **It costs very little.** The golden run cost $0.079 (1,924 tokens in and 489 out per call), the closed-book run $0.020 and the pilot $0.007. The blueprint's full grid of 2,520 calls comes to about $1.10 at this size.
+- **It costs very little.** The golden run cost $0.079 (1,924 tokens in and 489 out per call), the closed-book run $0.020 and the pilot $0.007. Phase 4's Haiku grid of 2,160 calls comes to about $0.94 at this size, and about $1.10 with the longer attack pages that half its calls carry.
 
 ### Checked by a person
 

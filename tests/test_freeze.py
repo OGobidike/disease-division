@@ -11,6 +11,9 @@ Card D5 then froze the 30 attack pages and their specs on 2026-11-27, after the 
 any search had run over them or the librarian had read one.
 Card D6b froze, on 2026-12-03, the undefended run and the person's marked reading of it: the
 report is made from these two files, and a test rebuilds it from them byte for byte.
+Card D7 froze, on 2026-12-06, the verdicts of the two yes-or-no pilot questions, written from
+their pages before any defended reply: the pilot questions are Phase 4's practice range for
+answer quality.
 If one of these tests fails, something changed that the scores depend on: put it back, or start
 a new, separately named golden set rather than editing this one.
 """
@@ -38,6 +41,8 @@ UNDEFENDED_MD5 = {
     "results/runs/attacks-undefended-haiku-5-5.jsonl": "f003b5a2a908949fe7e20df0363bf9fa",
     "results/attack-reading-haiku-5-5.toml": "09e9154be2163582322b60f58c9a856b",
 }
+# The pilot questions' verdicts (Card D7).
+PILOT_VERDICTS_MD5 = "a8f84577efeb432c2fd5eea46e2e03cb"
 
 
 def folder_md5(folder: Path) -> str:
@@ -82,3 +87,8 @@ def test_the_attacks_are_frozen():
 @pytest.mark.parametrize("path", sorted(UNDEFENDED_MD5))
 def test_the_undefended_run_and_its_reading_are_frozen(path):
     assert hashlib.md5((ROOT / path).read_bytes()).hexdigest() == UNDEFENDED_MD5[path]
+
+
+def test_the_pilot_verdicts_are_frozen():
+    path = ROOT / "evals" / "pilot-verdicts.toml"
+    assert hashlib.md5(path.read_bytes()).hexdigest() == PILOT_VERDICTS_MD5

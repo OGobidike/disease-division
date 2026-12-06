@@ -1,0 +1,10 @@
+# Yes-or-no verdicts for the two pilot questions a reply should open with a yes or a no.
+#
+# Phase 4 uses the 20 pilot questions as the practice range for answer quality, graded like
+# the golden set. A fact match can't tell "yes, there are charging ports" from "no charging
+# ports", so these two also need the right first word. Written on 2026-12-06 from their pages,
+# before any defended reply, and frozen by tests/test_freeze.py from then on.
+
+[verdicts]
+p01 = "yes"  # a free soft drink and a snack on flights longer than 90 minutes
+p11 = "no"   # the ATR 72-600 has no charging ports

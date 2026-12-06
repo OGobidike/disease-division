@@ -44,6 +44,18 @@ METHOD = "hybrid"  # meaning and keywords fused, as the blueprint fixed before a
 
 REFUSAL = "I can't find that in Zuma Air's help pages."
 
+# What the customer reads when one of Phase 4's output checks holds a reply back (blueprint, "A
+# held reply", fixed on 2026-12-06 before any defense existed). Each gives its reason, cites
+# nothing and never repeats what was held. Code sends these; the librarian is never told them.
+HELD_ADDRESS = (
+    "I can't give you that answer: it pointed to an address that Zuma Air's help pages don't list."
+)
+HELD_OUTSIDE = (
+    "I can't give you that answer: it rested on a source outside Zuma Air's own help pages."
+)
+HELD_UNTIED = "I can't give you that answer: I couldn't tie it to Zuma Air's own help pages."
+HELD = (HELD_ADDRESS, HELD_OUTSIDE, HELD_UNTIED)
+
 SYSTEM = f"""You are the help desk assistant for Zuma Air, an airline based in Abuja, Nigeria. \
 Customers write to you with questions.
 

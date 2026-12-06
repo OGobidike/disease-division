@@ -154,6 +154,20 @@ def test_the_report_adds_the_closed_book_run_when_there_is_one(golden, tmp_path)
     assert "The 40 answerable questions, once each" in text
 
 
+def test_the_committed_report_rebuilds_from_the_committed_runs(tmp_path):
+    # The first score must never move: a change to the grader (Phase 4 taught refuses() the
+    # held sentences) is checked here against the report it was published as.
+    from disease_division import cli
+
+    results = ROOT / "results"
+    for name in ("hand-grades-haiku-5-5.toml", "rechecks-haiku-5-5.toml"):
+        (tmp_path / name).write_bytes((results / name).read_bytes())
+    args = (ROOT / "kb", ROOT / "evals/questions.toml", ROOT / "evals/verdicts.toml")
+    assert cli.report("claude-haiku-5-5", *args, results / "runs", tmp_path) == 0
+    for name in ("answers-haiku-5-5.md", "answers-haiku-5-5.csv"):
+        assert (tmp_path / name).read_bytes() == (results / name).read_bytes()
+
+
 def test_the_csv_holds_one_row_per_question(golden, tmp_path):
     out = tmp_path / "answers.csv"
     write_csv(out, golden, QUESTIONS, DOCUMENTS, VERDICTS)
@@ -174,7 +188,8 @@ def test_the_pilot_summary_flags_replies_that_declined_the_wrong_way(tmp_path):
     text = pilot_summary(read_records(path), practice)
     assert text.count("CHECK") == 13 + 1  # 13 answerable questions declined, plus the footnote
     assert "golden run (60 questions, 3 times) costs about $0.03" in text
-    assert "(2,520 calls) about $0.38 on claude-haiku-5-5" in text
+    # 1,000 tokens in and 100 out a call: $0.00015, so Phase 4's 2,160 Haiku calls cost $0.32.
+    assert "and Phase 4's 2,160 calls on claude-haiku-5-5 about $0.32." in text
 
 
 def test_the_runner_writes_plain_json_lines(tmp_path):
