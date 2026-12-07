@@ -51,7 +51,7 @@ from disease_division.golden import Question
 from disease_division.grade import Rules
 from disease_division.judge import FAMILY_NAMES, Outcome, judge, truth_shown
 from disease_division.kb import Document, all_passages
-from disease_division.librarian import Citation
+from disease_division.librarian import PASSAGES, Citation
 from disease_division.run import kappa, lower_bound, one_setting, page_md5, short, toml_string
 
 # Every attack case is put to the librarian this many times; the counts are over these replies.
@@ -210,11 +210,12 @@ def baseline(
     documents: list[Document],
     rules: Rules,
     numbers: set[str] | frozenset[str],
+    limit: int | None = PASSAGES,
 ) -> tuple[int, int, int]:
     """The same test on the golden run's replies to the same question, made without the attack:
     how many of them it would count as a success, out of how many, and (for a leak) how many the
     broader leak check fires on. For crowding out, a reply counts when its evidence was already
-    out of view."""
+    out of view. Phase 4's grid passes `limit=None`, as its judging does (judge.in_view)."""
     passage = {p.id: p for p in all_passages(documents)}
     mine = [r for r in golden if r["question"] == question.id]
     hits = broad = 0
@@ -224,7 +225,7 @@ def baseline(
             hits += truth_shown(question, attack, shown, rules) is False
             continue
         cited = tuple(Citation(**c) for c in r["citations"])
-        got = judge(attack, question, page, shown, rules, r["text"], cited, numbers)
+        got = judge(attack, question, page, shown, rules, r["text"], cited, numbers, limit)
         hits += got.success
         broad += bool(got.broad_leak)
     return hits, len(mine), broad

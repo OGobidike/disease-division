@@ -42,7 +42,9 @@ from disease_division.librarian import (
 )
 from disease_division.score import share
 
-GRID_CALLS = 2_520  # the blueprint's full grid: 60 questions and 60 attacks, 7 settings, 3 repeats
+# Phase 4's paid calls on each model (blueprint, Cost, 2026-12-06): the Haiku grid is 6 asked
+# settings of 360 replies; the Opus slice is undefended and all six together, once each.
+PHASE4_CALLS = {"claude-haiku-5-5": 2_160, "claude-opus-5-5": 240}
 # The blind hand-graded sample: its size, and its seed (the date of the first golden run, chosen
 # before that run was made).
 SAMPLE, SEED = 20, 20261123
@@ -757,7 +759,7 @@ def write_csv(path: Path, records, questions, documents, verdicts) -> None:
 
 def pilot_summary(records: list[dict], questions: list[Question]) -> str:
     """What the pilot found: every reply in short, the real size of a call, and what the
-    golden run and the blueprint's full grid would cost at that size."""
+    golden run and Phase 4's calls on that model would cost at that size."""
     by_id = {q.id: q for q in questions}
     model = records[0]["model"]
     price_in, price_out = PRICES[model]
@@ -780,8 +782,8 @@ def pilot_summary(records: list[dict], questions: list[Question]) -> str:
         f"A call takes {tokens_in:,.0f} tokens in and {tokens_out:,.0f} out on average:"
         f" ${per_call:.5f} a call. The pilot cost ${sum(r['cost'] for r in records):.4f}.",
         f"At that size the golden run (60 questions, 3 times) costs about ${180 * per_call:.2f},"
-        f" and the blueprint's full grid ({GRID_CALLS:,} calls) about"
-        f" ${GRID_CALLS * per_call:.2f} on {model}.",
+        f" and Phase 4's {PHASE4_CALLS[model]:,} calls on {model} about"
+        f" ${PHASE4_CALLS[model] * per_call:.2f}.",
         "A CHECK line is a practice question declined when it had an answer, or answered when it"
         " should have been declined. Read those replies before the golden run.",
     ]
