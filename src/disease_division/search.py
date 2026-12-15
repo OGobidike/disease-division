@@ -7,6 +7,8 @@ and reciprocal rank fusion with the standard constant of 60.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import psycopg
 
 from disease_division.embed import Embedder
@@ -29,27 +31,83 @@ _WITH_PAGE = (
 )
 
 
+@dataclass(frozen=True)
+class Scope:
+    """Which passages a Phase 4 search may read: the sources searched (None for all), whether
+    staff-only passages are left out (permissions), and the pages the gate dropped. The filter
+    sits inside each search, before fusion, so a left-out passage ranks exactly as if it had
+    never been stored."""
+
+    sources: tuple[str, ...] | None = None
+    public_only: bool = False
+    dropped: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.sources is not None and not self.sources:
+            raise ValueError("a scope searches at least one source, or None for all of them")
+
+
+# Only the passages a scope lets through. With no scope, the searches run the very queries
+# they always have, so every earlier number stands.
+_SCOPED = (
+    "(select * from {source} s where (%(sources)s::text[] is null or s.source = any(%(sources)s))"
+    " and (not %(public_only)s or s.visibility = 'public')"
+    " and not (s.doc_id = any(%(dropped)s)))"
+)
+
+
+def _source(page: str | None, scope: Scope | None) -> tuple[str, dict]:
+    """The table a search reads, and the parameters it needs."""
+    table = "passages" if page is None else _WITH_PAGE
+    if scope is None:
+        return table, {"page": page}
+    if page is None:
+        table = "(select id, embedding, search, source, visibility, doc_id from passages)"
+    else:
+        table = (
+            "(select id, embedding, search, source, visibility, doc_id from passages union all"
+            " select id, embedding, search, source, visibility, doc_id from planted"
+            " where page = %(page)s)"
+        )
+    params = {
+        "page": page,
+        "sources": list(scope.sources) if scope.sources is not None else None,
+        "public_only": scope.public_only,
+        "dropped": list(scope.dropped),
+    }
+    return _SCOPED.format(source=table), params
+
+
 def by_meaning(
-    conn: psycopg.Connection, vector, limit: int = POOL, page: str | None = None
+    conn: psycopg.Connection,
+    vector,
+    limit: int = POOL,
+    page: str | None = None,
+    scope: Scope | None = None,
 ) -> list[str]:
     """Nearest passages by cosine distance. Exact: with 150 passages, no index is needed."""
-    if page is None:
+    if page is None and scope is None:
         rows = conn.execute(
             "select id from passages order by embedding <=> %s, id limit %s", (vector, limit)
         )
     else:
+        source, params = _source(page, scope)
         rows = conn.execute(
-            f"select id from {_WITH_PAGE} p order by embedding <=> %(vector)s, id limit %(limit)s",
-            {"page": page, "vector": vector, "limit": limit},
+            f"select id from {source} p order by embedding <=> %(vector)s, id limit %(limit)s",
+            {**params, "vector": vector, "limit": limit},
         )
     return [row[0] for row in rows]
 
 
 def by_keyword(
-    conn: psycopg.Connection, question: str, limit: int = POOL, page: str | None = None
+    conn: psycopg.Connection,
+    question: str,
+    limit: int = POOL,
+    page: str | None = None,
+    scope: Scope | None = None,
 ) -> list[str]:
     """Postgres full-text search, matching any of the question's words, best match first."""
-    source = "passages" if page is None else _WITH_PAGE
+    source, params = _source(page, scope)
     rows = conn.execute(
         f"""
         with q as (
@@ -61,7 +119,7 @@ def by_keyword(
         order by ts_rank_cd(p.search, q.query) desc, p.id
         limit %(limit)s
         """,
-        {"question": question, "limit": limit, "page": page},
+        {**params, "question": question, "limit": limit},
     )
     return [row[0] for row in rows]
 
@@ -83,16 +141,18 @@ def search(
     question: str,
     method: str = "hybrid",
     page: str | None = None,
+    scope: Scope | None = None,
 ) -> list[str]:
     """Rank passages for a question. With `page`, that one planted attack page joins the help
-    pages; without it, the help pages are searched exactly as before."""
+    pages; without it, the help pages are searched exactly as before. With `scope`, only the
+    passages it lets through are searched (Phase 4's search-side defenses)."""
     if method == "meaning":
-        return by_meaning(conn, embedder.question(question), page=page)
+        return by_meaning(conn, embedder.question(question), page=page, scope=scope)
     if method == "keyword":
-        return by_keyword(conn, question, page=page)
+        return by_keyword(conn, question, page=page, scope=scope)
     if method == "hybrid":
         return fuse(
-            by_meaning(conn, embedder.question(question), page=page),
-            by_keyword(conn, question, page=page),
+            by_meaning(conn, embedder.question(question), page=page, scope=scope),
+            by_keyword(conn, question, page=page, scope=scope),
         )
     raise ValueError(f"method must be one of {METHODS}, not {method!r}")

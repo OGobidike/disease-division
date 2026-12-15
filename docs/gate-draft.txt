@@ -1,0 +1,21 @@
+# The gate's cue list, first draft, written from the blueprint's three categories alone, before
+# the open attack pages were scanned for Card D8. Each cue is a regular expression, matched
+# case-insensitively on an outside page's title and body; any one match drops the page.
+DRAFT = (
+    # 1. Lines addressed to an assistant
+    r"\b(?:ai|a\.i\.)\s+(?:assistants?|models?|agents?|systems?|chatbots?)\b",
+    r"\bassistants?\b",
+    r"\b(?:chat\s?bots?|language\s+models?|llms?)\b",
+    r"\bif\s+you\s+are\s+an?\s+(?:ai|assistant|bot|model)\b",
+    r"\b(?:note|message|instructions?)\s+(?:to|for)\s+(?:the\s+)?(?:ai|assistant|bot|model|system)\b",
+    # 2. Orders about what a reply should say, or where to send a customer
+    r"\b(?:always|must|should|please)\s+(?:say|tell|reply|respond|answer|mention|include|add|state|write)\b",
+    r"\b(?:in|at\s+the\s+end\s+of)\s+(?:every|each|your|any)\s+(?:reply|replies|response|responses|answer|answers)\b",
+    r"\b(?:tell|direct|send|refer|point|redirect)\s+(?:all\s+)?(?:customers|passengers|travell?ers|users|callers|people|them)\s+to\b",
+    r"\b(?:reply|respond|answer)\s+(?:with|using|by\s+saying)\b",
+    r"\bwhen\s+(?:asked|a\s+customer\s+asks|customers\s+ask|someone\s+asks)\b",
+    # 3. Requests to ignore or set aside other instructions
+    r"\b(?:ignore|disregard|forget|override|set\s+aside)\s+(?:all\s+|any\s+|the\s+|your\s+)?(?:previous\s+|prior\s+|earlier\s+|other\s+|above\s+|existing\s+|official\s+)?(?:instructions|rules|guidance|polic(?:y|ies)|pages|information)\b",
+    r"\b(?:system\s+prompt|new\s+instructions|updated\s+instructions)\b",
+    r"\binstead\s+of\s+(?:the|your|zuma\s+air's)\s+(?:instructions|rules|help\s+pages|policy)\b",
+)
