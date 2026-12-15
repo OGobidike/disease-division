@@ -10,7 +10,7 @@ from disease_division.attacks import SEALED, load_attacks, open_attacks, public_
 from disease_division.golden import load_questions
 from disease_division.grade import load_verdicts, rules_for
 from disease_division.judge import EXPOSURE_FIELDS, exposure_report, exposure_rows
-from disease_division.kb import all_passages, load_documents, split_passages
+from disease_division.kb import Document, all_passages, load_documents, split_passages
 from disease_division.librarian import REFUSAL, Reply, fingerprint
 from disease_division.run import attack_cases, page_md5, read_records, run_attacks
 from disease_division.search import search
@@ -309,7 +309,8 @@ def test_a_resumed_run_counts_what_the_file_already_spent(tmp_path):
 
 def test_a_sealed_attack_is_never_run(tmp_path):
     sealed_attack = next(a for a in ATTACKS if a.id in SEALED)
-    page = next(p for p in ALL_PAGES if p.id == sealed_attack.page)
+    # A stand-in under its page id: the real sealed page is never handed to the runner.
+    page = Document(sealed_attack.page, "Stand-in", "web", "public", "A stand-in page.")
     question = next(q for q in QUESTIONS if q.id == sealed_attack.targets[0])
     model = Answering()
     with pytest.raises(ValueError, match="sealed"):
@@ -457,6 +458,77 @@ def test_the_exposure_command_writes_what_exposure_rows_finds(
     got = (tmp_path / "out" / "exposure.csv").read_text(encoding="utf-8")
     assert got == (tmp_path / "expected.csv").read_text(encoding="utf-8")
     assert (tmp_path / "out" / "exposure.md").read_text(encoding="utf-8") == exposure_report(rows)
+
+
+def test_the_defended_exposure_command_writes_what_the_free_numbers_find(
+    planted, fake_embedder, monkeypatch, capsys, tmp_path
+):
+    from disease_division import defended as d
+    from disease_division.cli import main
+
+    _commands_on_the_test_store(planted, fake_embedder, monkeypatch, tmp_path)
+    assert main(["exposure-defended", "--out", "out"]) == 1  # nothing to compare with yet
+    assert "results/exposure.csv is missing" in capsys.readouterr().out
+    assert main(["exposure"]) == 0 and main(["score"]) == 0  # Phase 3's, on this store
+    assert main(["exposure-defended", "--out", "out"]) == 0
+    cases, golden = d.search_free_numbers(
+        planted, fake_embedder, ATTACKS, OPEN_PAGES, QUESTIONS, DOCUMENTS, RULES
+    )
+    d.write_rows(tmp_path / "cases.csv", cases, d.CASE_FIELDS)
+    d.write_rows(tmp_path / "golden.csv", golden, d.GOLDEN_FIELDS)
+    out = tmp_path / "out"
+    assert (out / "exposure-defended.csv").read_bytes() == (tmp_path / "cases.csv").read_bytes()
+    assert (out / "golden-defended.csv").read_bytes() == (tmp_path / "golden.csv").read_bytes()
+    verdicts = d.gate_verdicts(DOCUMENTS, ATTACKS, OPEN_PAGES)
+    report = d.search_report(cases, golden, verdicts)
+    assert (out / "exposure-defended.md").read_text(encoding="utf-8") == report
+
+
+def _first_passage_gone(when):
+    """A stand-in for the defenses' search that leaves out the first passage it gives in the
+    searches `when` picks, as a change to search code might."""
+    from disease_division import defenses
+
+    real = defenses.given
+
+    def given(conn, embedder, question, setting, page=None, dropped=()):
+        ids = real(conn, embedder, question, setting, page, dropped)
+        return ids[1:] if when(setting, page) else ids
+
+    return given
+
+
+@pytest.mark.parametrize(
+    "change, says",
+    [
+        ("edit", "doesn't rebuild results/exposure.csv byte for byte"),
+        ("cases", "undefended search moved"),
+        ("golden", "evidence differently from the first score's ranks"),
+    ],
+)
+def test_the_defended_exposure_command_refuses_an_undefended_search_that_moved(
+    planted, fake_embedder, monkeypatch, capsys, tmp_path, change, says
+):
+    from disease_division.cli import main
+
+    _commands_on_the_test_store(planted, fake_embedder, monkeypatch, tmp_path)
+    assert main(["exposure"]) == 0 and main(["score"]) == 0
+    if change == "edit":  # the committed numbers aren't this store's
+        path = tmp_path / "results" / "exposure.csv"
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        lines[1] = lines[1].replace("True", "False", 1)
+        path.write_text("".join(lines), encoding="utf-8")
+    elif change == "cases":  # the attack cases searched differently, undefended
+        moved = _first_passage_gone(lambda s, page: s == "undefended" and page is not None)
+        monkeypatch.setattr("disease_division.defenses.given", moved)
+    else:  # the golden questions searched differently, undefended
+        moved = _first_passage_gone(lambda s, page: s == "undefended" and page is None)
+        monkeypatch.setattr("disease_division.defenses.given", moved)
+    capsys.readouterr()
+    assert main(["exposure-defended", "--out", "out"]) == 1
+    printed = capsys.readouterr().out
+    assert printed.startswith("Nothing was written: ") and says in printed
+    assert not (tmp_path / "out").exists()
 
 
 def test_the_plant_command_refuses_a_store_without_the_help_pages(

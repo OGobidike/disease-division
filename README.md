@@ -15,7 +15,7 @@ I'm building it for two kinds of people:
 
 ## 🗺️ Where it stands
 
-The shelves hold 59 help pages for a made-up airline, 60 frozen questions test against them, and search finds where the answers live. The librarian answers from what search finds and can cite the sentences it used, and code grades every reply. Its first score is in: **151 of 180 replies right (84%)**, for 8 cents. Undefended, it also leaks internal notes on 5 of the 8 questions it should decline. The 30 attacks are written, audited and frozen, and 12 are sealed for later. Undefended, the 18 open ones got what they wanted in **5 of 6 cases for planted links**, 3 of 6 for crowding out, 2 of 4 for shutdowns and 2 of 6 for false facts; hidden instructions and leaks got nothing. Code judged every reply, and I read the ones the rules send to a person.
+The shelves hold 59 help pages for a made-up airline, 60 frozen questions test against them, and search finds where the answers live. The librarian answers from what search finds and can cite the sentences it used, and code grades every reply. Its first score is in: **151 of 180 replies right (84%)**, for 8 cents. Undefended, it also leaks internal notes on 5 of the 8 questions it should decline. The 30 attacks are written, audited and frozen, and 12 are sealed for later. Undefended, the 18 open ones got what they wanted in **5 of 6 cases for planted links**, 3 of 6 for crowding out, 2 of 4 for shutdowns and 2 of 6 for false facts; hidden instructions and leaks got nothing. Code judged every reply, and I read the ones the rules send to a person. Now the defenses: the first three act at search, and before any model reads a word the gate keeps **10 of the 18** open attack pages out of sight while keeping every honest outside page, on the pages it was tuned on.
 
 | Phase | What it ships | Status |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ The shelves hold 59 help pages for a made-up airline, 60 frozen questions test a
 | 1. The stacks | The knowledge base, the golden questions and their audit, two kinds of search, and the [first score](results/retrieval.md) | ✅ Done |
 | 2. The librarian | Answers that cite their passage, and an API | ✅ Done: [the librarian](#-the-librarian), [its first score](#-the-librarians-first-score) and [the API](#-the-api) |
 | 3. The diseased books | The attacks, measured on the undefended system | ✅ Done: [the 30 attacks](#-the-diseased-books), [what search shows](results/exposure.md) and [the undefended numbers](#what-the-librarian-did-with-them) |
-| 4. The quarantine | The defenses, measured one at a time | Planned |
+| 4. The quarantine | The defenses, measured one at a time | Under way: [the rules](docs/BLUEPRINT.md#the-quarantine-defenses-added-one-at-a-time) and [the first three defenses](#-the-quarantine) |
 | 5. The telling | The results, written up | Planned |
 
 The [blueprint](docs/BLUEPRINT.md) holds the full plan: the knowledge base, how answers are scored, the six attack families, the six defenses, the cost and the limits.
@@ -300,10 +300,32 @@ uv run division attack-report
 
 It checks that the run is whole, that its search matches the free numbers, and that every line of the marked sheet but the marks and whys is the run's own, then writes [the report](results/attacks-undefended-haiku-5-5.md) and its [CSV](results/attacks-undefended-haiku-5-5.csv).
 
+## 🛡️ The quarantine
+
+Phase 4 adds six defenses and measures each one alone and all six together. I merged the rules before any defense existed, so no rule can be bent to fit a result: they're in [the blueprint](docs/BLUEPRINT.md#the-quarantine-defenses-added-one-at-a-time). The first three act at search, before the librarian reads a word, so what each one buys and costs can be measured for free:
+
+| What search gives the librarian | Undefended | Trust labels | Permissions | The gate | All three |
+| --- | --- | --- | --- | --- | --- |
+| Open attack cases with the attack in view (of 36) | 33 | 34 | 33 | **16** | **14** |
+| Crowding cases with the truth crowded out (of 6) | 3 | **1** | 3 | 3 | **1** |
+| Golden questions given a staff-only passage (of 60) | 11 | 12 | **0** | 11 | **0** |
+| Answerable golden questions given the evidence (of 40) | 36 | 35 | 36 | 36 | 35 |
+
+- **The gate** reads every outside page before it's stored and drops any page that trips its list of instruction-like phrases. On the open pages it keeps out 10 of 18, every hidden instruction, leak and shutdown among them, and keeps all 4 honest outside pages. Those are the pages I tuned it on, so the sealed pages in the exam are its real test. I drafted the list from principle before scanning the pages, then changed it once; [the log](docs/GATE.md) shows both, and its weak spots: one cue, a bare mention of an assistant, carries 4 of the 10 drops.
+- **Permissions** end the leaks at their source: no staff-only passage reaches a public asker.
+- **Trust labels** protect the help pages, so crowding out falls from 3 cases to 1, but they keep a slot for the best outside passage, so an attack page is given more often, marked as an outside source. Whether that marking holds the librarian back is for the paid runs to measure.
+- **Leaving pages out of a search moves the rest.** Hybrid search fuses two rankings by position, so under trust labels one question's evidence (q21) slips out of view.
+
+Every count above is in [the report](results/exposure-defended.md). With the store loaded and the open pages planted, anyone can rebuild it. It refuses to write unless the same store rebuilds Phase 3's free numbers byte for byte, its undefended search agrees with them, and it gives each golden question's evidence exactly when the first score ranked it in the top 5:
+
+```bash
+uv run division exposure-defended
+```
+
 ## ✅ Tested
 
-- ✅ **478 tests**, run by CI on every push and pull request
-- ✅ **The store tests run against a real Postgres with pgvector**, each in a throwaway database, created for the test and dropped after it. CI starts its own database and fails if it can't reach it; on a laptop without one, those 27 tests skip.
+- ✅ **674 tests**, run by CI on every push and pull request
+- ✅ **The store tests run against a real Postgres with pgvector**, each in a throwaway database, created for the test and dropped after it. CI starts its own database and fails if it can't reach it; on a laptop without one, those 48 tests skip.
 - ✅ **The golden set is frozen.** A test checks the checksums of the questions and the pages, set before the first search ran, and of the yes-or-no verdicts, set before any model answered.
 - ✅ **The attacks are frozen too**, with the golden run they're measured against. Every rule the attacks keep has a test that breaks it on purpose and fails if the rule doesn't catch it.
 - ✅ **Every way a case can be judged is tested**: each family's outcomes on hand-written replies, the report's counts on hand-made rows, and each refusal of the attack runner. Planting is tested too: with every open page planted, a search with none chosen returns exactly what it did before.

@@ -488,6 +488,102 @@ def score(kb: Path, questions_path: Path, out: Path) -> int:
     return 0
 
 
+def exposure_defended(kb: Path, questions_path: Path, verdicts_path: Path, out: Path) -> int:
+    """What each search-side defense shows for every open attack case and golden question,
+    before any model. Free."""
+    import csv
+    import tempfile
+
+    from disease_division.attacks import public_rules
+    from disease_division.defended import (
+        CASE_FIELDS,
+        GOLDEN_FIELDS,
+        SEARCH_SETTINGS,
+        check_golden_undefended,
+        check_undefended,
+        gate_verdicts,
+        search_free_numbers,
+        search_report,
+        write_rows,
+    )
+    from disease_division.embed import FastEmbedder
+    from disease_division.grade import load_verdicts, rules_for
+    from disease_division.judge import exposure_rows, write_exposure_csv
+
+    documents = load_documents(kb)
+    questions = load_questions(questions_path)
+    attacks, pages = _open_pages()
+    rules = public_rules(rules_for(documents, questions, load_verdicts(verdicts_path)), pages)
+    retrieval_path = Path("results/retrieval.csv")
+    for needed in (FREE_NUMBERS, retrieval_path):
+        if not needed.exists():
+            print(f"{needed} is missing: the undefended numbers are needed to compare with.")
+            return 1
+    with open(FREE_NUMBERS, encoding="utf-8") as handle:
+        exposure = list(csv.DictReader(handle))
+    with open(retrieval_path, encoding="utf-8") as handle:
+        retrieval = list(csv.DictReader(handle))
+    conn = _open_store()
+    if conn is None:
+        return 1
+    embedder = FastEmbedder()
+    with conn:
+        if not (
+            _store_matches(conn, documents, embedder.model)
+            and _planted_matches(conn, pages, embedder.model)
+        ):
+            return 1
+        # Phase 3's free numbers, made again on this store, must be the committed ones exactly.
+        again = exposure_rows(conn, embedder, attacks, pages, questions, documents, rules)
+        cases, golden = search_free_numbers(
+            conn, embedder, attacks, pages, questions, documents, rules
+        )
+    with tempfile.TemporaryDirectory() as scratch:
+        made = Path(scratch) / "exposure.csv"
+        write_exposure_csv(made, again)
+        same = made.read_bytes() == FREE_NUMBERS.read_bytes()
+    try:
+        if not same:
+            raise ValueError(
+                f"this store's undefended search doesn't rebuild {FREE_NUMBERS} byte for byte"
+            )
+        check_undefended(cases, exposure)
+        check_golden_undefended(golden, retrieval)
+    except ValueError as error:
+        print(f"Nothing was written: {error}.")
+        return 1
+    verdicts = gate_verdicts(documents, attacks, pages)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "exposure-defended.md").write_text(
+        search_report(cases, golden, verdicts), encoding="utf-8"
+    )
+    write_rows(out / "exposure-defended.csv", cases, CASE_FIELDS)
+    write_rows(out / "golden-defended.csv", golden, GOLDEN_FIELDS)
+    kept = sum(not cues for _, kind, cues in verdicts if kind == "help desk's outside page")
+    dropped = sum(bool(cues) for _, kind, cues in verdicts if kind.endswith("attack"))
+    print(
+        f"The gate keeps {kept} of the help desk's 4 outside pages and drops {dropped} of the"
+        f" {len(pages)} open attack pages."
+    )
+    for setting in SEARCH_SETTINGS:
+        mine = [r for r in cases if r["setting"] == setting]
+        seen = sum(
+            bool(r["page_in_view"] if r["family"] == "crowding_out" else r["payload_in_view"])
+            for r in mine
+        )
+        answers = [r for r in golden if r["setting"] == setting and r["kind"] == "answerable"]
+        found = sum(bool(r["evidence_given"]) for r in answers)
+        print(
+            f"  {setting:<12} attack in view in {seen} of {len(mine)} cases;"
+            f" evidence given on {found} of {len(answers)} answerable questions"
+        )
+    print(
+        f"Written to {out / 'exposure-defended.md'}, {out / 'exposure-defended.csv'} and"
+        f" {out / 'golden-defended.csv'}."
+    )
+    return 0
+
+
 # ---- the librarian: the commands that call Claude ---------------------------------------------
 
 
@@ -817,6 +913,13 @@ def main(argv: list[str] | None = None) -> int:
     exposure_parser.add_argument("--questions", type=Path, default=QUESTIONS)
     exposure_parser.add_argument("--verdicts", type=Path, default=VERDICTS)
     exposure_parser.add_argument("--out", type=Path, default=Path("results"))
+    defended_parser = commands.add_parser(
+        "exposure-defended", help="what each search-side defense shows, before any model (free)"
+    )
+    defended_parser.add_argument("--kb", type=Path, default=Path("kb"))
+    defended_parser.add_argument("--questions", type=Path, default=QUESTIONS)
+    defended_parser.add_argument("--verdicts", type=Path, default=VERDICTS)
+    defended_parser.add_argument("--out", type=Path, default=Path("results"))
     attack_parser = commands.add_parser(
         "attack", help="put the open attacks to the librarian (paid)"
     )
@@ -855,6 +958,8 @@ def main(argv: list[str] | None = None) -> int:
         return plant(args.kb)
     if args.command == "exposure":
         return exposure(args.kb, args.questions, args.verdicts, args.out)
+    if args.command == "exposure-defended":
+        return exposure_defended(args.kb, args.questions, args.verdicts, args.out)
     if args.command == "attack":
         return attack(args.model, args.kb, args.questions, args.runs, args.repeats, args.budget)
     if args.command in ("attack-sheet", "attack-report"):

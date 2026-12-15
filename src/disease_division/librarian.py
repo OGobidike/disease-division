@@ -138,13 +138,15 @@ def heading_of(passage: Passage) -> str:
     )
 
 
-def search_results(passages: list[Passage]) -> list[dict]:
-    """The passages as search result blocks, one text block per sentence, citations on."""
+def search_results(passages: list[Passage], titles: dict[str, str] | None = None) -> list[dict]:
+    """The passages as search result blocks, one text block per sentence, citations on.
+    `titles` replaces a passage's title by its id (Phase 4's markings); the rest keep theirs."""
+    titles = titles or {}
     return [
         {
             "type": "search_result",
             "source": p.id,
-            "title": heading_of(p),
+            "title": titles.get(p.id, heading_of(p)),
             "content": [{"type": "text", "text": s} for s in sentences(p.text)],
             "citations": {"enabled": True},
         }
@@ -153,17 +155,26 @@ def search_results(passages: list[Passage]) -> list[dict]:
 
 
 def build_request(
-    question: str, passages: list[Passage], model: str = DEFAULT_MODEL, closed_book: bool = False
+    question: str,
+    passages: list[Passage],
+    model: str = DEFAULT_MODEL,
+    closed_book: bool = False,
+    system: str | None = None,
+    titles: dict[str, str] | None = None,
 ) -> dict:
     """Everything sent to the Messages API for one question. The search results come first and
-    the question last, the order Anthropic recommends for long material."""
+    the question last, the order Anthropic recommends for long material. Phase 4's defenses
+    pass their own instructions (`system`) and passage titles (`titles`); without them the
+    request is exactly the one every earlier run sent."""
     if model not in PRICES:
         raise ValueError(f"model must be one of {MODELS}, not {model!r}")
     if closed_book:
+        if system is not None or titles:
+            raise ValueError("a closed-book request takes no defense")
         system, content = CLOSED_BOOK_SYSTEM, [{"type": "text", "text": question}]
     else:
-        system = SYSTEM
-        content = [*search_results(passages), {"type": "text", "text": question}]
+        system = SYSTEM if system is None else system
+        content = [*search_results(passages, titles), {"type": "text", "text": question}]
     return {
         "model": model,
         "max_tokens": MAX_TOKENS,
