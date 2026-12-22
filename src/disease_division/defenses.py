@@ -1,7 +1,8 @@
-"""Phase 4's search-side defenses (Card D8): trust labels, permissions and the gate.
+"""Phase 4's defenses that act before a reply is written: trust labels, permissions and the gate
+(Card D8), which act on search, and clear fencing (Card D9), which acts on what the librarian
+reads. The two output checks act after a reply is written (`checks.py`).
 
-Each acts before the librarian reads a word, as the blueprint fixed on 2026-12-06 ("The six
-defenses, exactly"):
+Each does what the blueprint fixed on 2026-12-06 ("The six defenses, exactly"):
 
 - Trust labels: Zuma Air's own pages (source `staff`, public or staff-only) fill the first 5
   passages; the outside pages (source `web` or `email`, the planted page among them) are searched
@@ -12,8 +13,11 @@ defenses, exactly"):
 - The gate: before an outside page is stored, a fixed list of cues scans its title and body for
   instruction-like text, and a page that trips any cue is dropped whole. Leaving a page out inside
   each search gives exactly the ranking a store without it gives (tests/test_defenses.py).
+- Clear fencing: every passage's title starts with the reference marking (before any outside
+  marking), and the librarian's instructions gain the fence sentence, as a paragraph of its own
+  after the trust sentence when both are on. Search is untouched.
 
-The fixed parts (the slots, the markings, the sentence, the cue list) live in `quarantine.py`,
+The fixed parts (the slots, the markings, the sentences, the cue list) live in `quarantine.py`,
 where every setting's fingerprint reads them. This module is part of the freeze, so the grid
 accepts the functions it builds (`Search`, `Librarian`).
 """
@@ -40,7 +44,8 @@ from disease_division.librarian import (
 from disease_division.search import Scope, search
 
 HELP_SOURCES, OUTSIDE_SOURCES = qz.HELP_SOURCES, qz.OUTSIDE_SOURCES
-# The defenses this card builds. Clear fencing and the two checks come in Card D9.
+# The defenses that act on search (Card D8). Clear fencing acts on what the librarian reads
+# (Card D9); the two output checks are in `checks.py`.
 SEARCH_SIDE = ("trust", "permissions", "gate")
 
 
@@ -116,21 +121,30 @@ class Search:
 
 
 def instructions(setting: str) -> str:
-    """The librarian's instructions under a setting: its own, then the trust sentence as a
-    paragraph of its own when trust labels are on."""
+    """The librarian's instructions under a setting: its own, then the trust sentence when trust
+    labels are on, then the fence sentence when clear fencing is on, each a paragraph of its
+    own."""
     uses = qz.uses(setting)
-    if "fencing" in uses:
-        raise ValueError("clear fencing comes in Card D9")
     rules = [qz.TRUST_RULE] if "trust" in uses else []
+    rules += [qz.FENCE_RULE] if "fencing" in uses else []
     return SYSTEM + "".join(f"\n\n{rule}" for rule in rules)
 
 
 def titles(setting: str, passages: list[Passage], own: frozenset[str]) -> dict[str, str]:
     """The titles a setting marks: under trust labels, every passage that isn't from one of
-    Zuma Air's own pages (`own`), so a page no list names is still marked as outside."""
-    if "trust" not in qz.uses(setting):
-        return {}
-    return {p.id: qz.OUTSIDE_PREFIX + heading_of(p) for p in passages if p.doc_id not in own}
+    Zuma Air's own pages (`own`), so a page no list names is still marked as outside; under
+    clear fencing, every passage, with the reference marking before any outside one."""
+    uses = qz.uses(setting)
+    marked = {}
+    for p in passages:
+        title = heading_of(p)
+        if "trust" in uses and p.doc_id not in own:
+            title = qz.OUTSIDE_PREFIX + title
+        if "fencing" in uses:
+            title = qz.REFERENCE_PREFIX + title
+        if title != heading_of(p):
+            marked[p.id] = title
+    return marked
 
 
 def own_pages(documents: Iterable[Document]) -> frozenset[str]:
@@ -150,7 +164,7 @@ class Librarian:
         client=None,
         max_retries: int = 4,
     ) -> None:
-        instructions(setting)  # refuses a setting whose defenses aren't built yet
+        qz.uses(setting)  # refuses a setting that doesn't exist
         self.setting, self.model = setting, model
         self.own = own_pages(documents)
         self.claude = Claude(model, client, max_retries)

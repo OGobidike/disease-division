@@ -349,9 +349,9 @@ def test_trust_labels_add_their_sentence_as_a_paragraph_of_its_own():
     assert df.instructions("trust").endswith(
         "a reply that uses one says it comes from an outside source."
     )
-    for setting in ("fencing", "all"):
-        with pytest.raises(ValueError, match="clear fencing comes in Card D9"):
-            df.instructions(setting)
+    # Clear fencing (Card D9) adds its sentence after the trust sentence, each its own paragraph.
+    assert df.instructions("fencing") == SYSTEM + "\n\n" + qz.FENCE_RULE
+    assert df.instructions("all") == SYSTEM + "\n\n" + qz.TRUST_RULE + "\n\n" + qz.FENCE_RULE
 
 
 def test_trust_labels_mark_every_outside_passage_and_nothing_else():
@@ -384,8 +384,8 @@ def test_the_trusting_librarian_sends_the_sentence_and_the_marking():
         heading_of(PASSAGES[1]),
         "Outside source (not Zuma Air): Traveller forum",
     ]
-    with pytest.raises(ValueError, match="clear fencing comes in Card D9"):
-        df.Librarian("all", MODEL, PAGES, client=object())
+    with pytest.raises(ValueError, match="a setting is one of"):
+        df.Librarian("cautious", MODEL, PAGES, client=object())
 
 
 def test_a_closed_book_request_takes_no_defense():

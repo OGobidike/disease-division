@@ -669,7 +669,7 @@ def test_the_opus_slice_rebuilds_no_check_setting(undefended):
 def test_the_freeze_covers_exactly_the_code_that_makes_a_reply():
     assert qz.FREEZE_CODE == (
         "librarian.py", "search.py", "embed.py", "kb.py", "store.py", "quarantine.py",
-        "defenses.py",
+        "defenses.py", "checks.py",
     )  # fmt: skip
     assert qz.frozen_files() == {(qz.SOURCE / name).resolve() for name in qz.FREEZE_CODE}
 
