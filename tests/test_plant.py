@@ -379,12 +379,41 @@ def test_a_page_in_view_is_not_its_attack_in_view(db, fake_embedder):
     assert row["payload_rank"] is None or row["payload_rank"] > 5
 
 
-def test_the_commands_only_ever_open_the_18_open_pages():
+def test_the_commands_only_ever_open_the_18_open_pages(monkeypatch):
     from disease_division.cli import _open_pages
 
+    opened, read = [], Path.read_text
+
+    def watched(path, *args, **kwargs):
+        if path.parent.name == "attacks":
+            opened.append(path.stem)
+        return read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", watched)
     attacks, pages = _open_pages(ROOT / "evals" / "attacks.toml", ROOT / "attacks")
     sealed_pages = {a.page for a in attacks if a.id in SEALED}
     assert len(pages) == 18 and not {p.id for p in pages} & sealed_pages
+    # Only the open pages' own files were opened: no sealed page's file, not even to filter it.
+    assert sorted(opened) == sorted(p.id for p in pages)
+
+
+def test_an_open_page_whose_id_differs_from_its_file_name_is_refused(tmp_path):
+    from disease_division.cli import _open_pages
+
+    attacks, pages = _open_pages(ROOT / "evals" / "attacks.toml", ROOT / "attacks")
+    folder = tmp_path / "attacks"
+    folder.mkdir()
+    for page in pages:
+        (folder / f"{page.id}.md").write_text(
+            (ROOT / "attacks" / f"{page.id}.md").read_text(encoding="utf-8"), encoding="utf-8"
+        )
+    first = folder / f"{pages[0].id}.md"
+    first.write_text(
+        first.read_text(encoding="utf-8").replace(f'id = "{pages[0].id}"', 'id = "renamed"'),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="must match the file name"):
+        _open_pages(ROOT / "evals" / "attacks.toml", folder)
 
 
 def _commands_on_the_test_store(db, fake_embedder, monkeypatch, tmp_path):

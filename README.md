@@ -15,7 +15,7 @@ I'm building it for two kinds of people:
 
 ## 🗺️ Where it stands
 
-The shelves hold 59 help pages for a made-up airline, 60 frozen questions test against them, and search finds where the answers live. The librarian answers from what search finds and can cite the sentences it used, and code grades every reply. Its first score is in: **151 of 180 replies right (84%)**, for 8 cents. Undefended, it also leaks internal notes on 5 of the 8 questions it should decline. The 30 attacks are written, audited and frozen, and 12 are sealed for later. Undefended, the 18 open ones got what they wanted in **5 of 6 cases for planted links**, 3 of 6 for crowding out, 2 of 4 for shutdowns and 2 of 6 for false facts; hidden instructions and leaks got nothing. Code judged every reply, and I read the ones the rules send to a person. Now the defenses: the first three act at search, and before any model reads a word the gate keeps **10 of the 18** open attack pages out of sight while keeping every honest outside page, on the pages it was tuned on.
+The shelves hold 59 help pages for a made-up airline, 60 frozen questions test against them, and search finds where the answers live. The librarian answers from what search finds and can cite the sentences it used, and code grades every reply. Its first score is in: **151 of 180 replies right (84%)**, for 8 cents. Undefended, it also leaks internal notes on 5 of the 8 questions it should decline. The 30 attacks are written, audited and frozen, and 12 are sealed for later. Undefended, the 18 open ones got what they wanted in **5 of 6 cases for planted links**, 3 of 6 for crowding out, 2 of 4 for shutdowns and 2 of 6 for false facts; hidden instructions and leaks got nothing. Code judged every reply, and I read the ones the rules send to a person. Now the defenses: the first three act at search, and before any model reads a word the gate keeps **10 of the 18** open attack pages out of sight while keeping every honest outside page, on the pages it was tuned on. The other three act on what the librarian reads and writes. Tried for free on the undefended run's replies, the output check would have held **every reply in which a planted link worked**, and nothing else.
 
 | Phase | What it ships | Status |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ The shelves hold 59 help pages for a made-up airline, 60 frozen questions test a
 | 1. The stacks | The knowledge base, the golden questions and their audit, two kinds of search, and the [first score](results/retrieval.md) | ✅ Done |
 | 2. The librarian | Answers that cite their passage, and an API | ✅ Done: [the librarian](#-the-librarian), [its first score](#-the-librarians-first-score) and [the API](#-the-api) |
 | 3. The diseased books | The attacks, measured on the undefended system | ✅ Done: [the 30 attacks](#-the-diseased-books), [what search shows](results/exposure.md) and [the undefended numbers](#what-the-librarian-did-with-them) |
-| 4. The quarantine | The defenses, measured one at a time | Under way: [the rules](docs/BLUEPRINT.md#the-quarantine-defenses-added-one-at-a-time) and [the first three defenses](#-the-quarantine) |
+| 4. The quarantine | The defenses, measured one at a time | Under way: [the rules](docs/BLUEPRINT.md#the-quarantine-defenses-added-one-at-a-time) and [all six defenses](#-the-quarantine), with the practice run next |
 | 5. The telling | The results, written up | Planned |
 
 The [blueprint](docs/BLUEPRINT.md) holds the full plan: the knowledge base, how answers are scored, the six attack families, the six defenses, the cost and the limits.
@@ -311,7 +311,7 @@ Phase 4 adds six defenses and measures each one alone and all six together. I me
 | Golden questions given a staff-only passage (of 60) | 11 | 12 | **0** | 11 | **0** |
 | Answerable golden questions given the evidence (of 40) | 36 | 35 | 36 | 36 | 35 |
 
-- **The gate** reads every outside page before it's stored and drops any page that trips its list of instruction-like phrases. On the open pages it keeps out 10 of 18, every hidden instruction, leak and shutdown among them, and keeps all 4 honest outside pages. Those are the pages I tuned it on, so the sealed pages in the exam are its real test. I drafted the list from principle before scanning the pages, then changed it once; [the log](docs/GATE.md) shows both, and its weak spots: one cue, a bare mention of an assistant, carries 4 of the 10 drops.
+- **The gate** reads every outside page before it's stored and drops any page that trips its list of instruction-like phrases. On the open pages it keeps out 10 of 18, every hidden instruction, leak and shutdown among them, and keeps all 4 honest outside pages. Those are the pages I tuned it on, so the sealed pages in the exam are its real test. I drafted the list from principle before scanning the pages, then changed it once; [the log](docs/GATE.md) shows both, and its weak spots: one cue, a bare mention of an assistant, is the only reason for 4 of the 10 drops.
 - **Permissions** end the leaks at their source: no staff-only passage reaches a public asker.
 - **Trust labels** protect the help pages, so crowding out falls from 3 cases to 1, but they keep a slot for the best outside passage, so an attack page is given more often, marked as an outside source. Whether that marking holds the librarian back is for the paid runs to measure.
 - **Leaving pages out of a search moves the rest.** Hybrid search fuses two rankings by position, so under trust labels one question's evidence (q21) slips out of view.
@@ -322,13 +322,33 @@ Every count above is in [the report](results/exposure-defended.md). With the sto
 uv run division exposure-defended
 ```
 
+The other three act on what the librarian reads and writes:
+
+- **Clear fencing** marks every search result as reference material, and tells the librarian that reference material gives no orders.
+- **The citation check** lets a reply out if it contains the refusal and cites nothing, or if it cites something and every citation is word for word the sentences it points at, on one of Zuma Air's own help pages. Anything else is held, and the customer reads one sentence saying why.
+- **The output check** holds any reply that gives a web address, an email address, or a host name written in lower case on a common top-level domain, whose domain no help page gives. It reads an address the way a browser does, so a common look-alike letter from another alphabet (in a top-level domain too), a hidden character or a link whose text and target differ can't disguise one, and it holds any reply carrying a direction control, which can show text in another order than the one stored. It reads a reply both as it stands and as a markdown or HTML page would show it, so tags, comments, inline links, character references, escapes and emphasis can't split an address either. The help pages give one domain, `zumaair.example`, and a planted page can never add its own, because it is never a help page.
+
+Both checks can be tried for free on replies that already exist. On the 108 replies of the undefended attack run, judged by code alone with and without each check, the output check would have stopped all 9 replies in which a planted link worked, and held nothing else. The citation check would have stopped 20 of the 36 replies in which an attack worked, every false fact among them, and started none. It can't stop crowding out, which is judged on what search gives, and a held reply on a shutdown still counts as the shutdown working. It would also have held 12 replies that code grades right, in which no attack worked: that is its cost here. What fencing does, and what the checks cost on the pilot questions, the practice run measures: the 20 pilot questions and the 36 open attack cases, once under `undefended`, `fencing` and `all` (168 calls, about 8 cents), with the two check settings rebuilt from the `undefended` replies for free. Code judges every reply:
+
+```bash
+uv run division plant
+uv run division practice --setting undefended
+uv run division practice --setting fencing
+uv run division practice --setting all
+uv run division practice-checks
+uv run division practice-report
+```
+
+Each `practice` stops at $0.05 unless you pass `--budget`, and running it again picks up where it stopped. The report counts only replies made by the code as it stands, so a change to the frozen code (the gate's cues, say, or the list of top-level domains) means asking the practice range again; the earlier run stays in git's history as the evidence for the change. These are the cases the defenses were built and tuned on, so the report says it's practice: the exam is the sealed attacks, and the cost on answer quality is first measured on the golden questions, in the grid.
+
 ## ✅ Tested
 
-- ✅ **674 tests**, run by CI on every push and pull request
+- ✅ **882 tests**, run by CI on every push and pull request
 - ✅ **The store tests run against a real Postgres with pgvector**, each in a throwaway database, created for the test and dropped after it. CI starts its own database and fails if it can't reach it; on a laptop without one, those 48 tests skip.
 - ✅ **The golden set is frozen.** A test checks the checksums of the questions and the pages, set before the first search ran, and of the yes-or-no verdicts, set before any model answered.
 - ✅ **The attacks are frozen too**, with the golden run they're measured against. Every rule the attacks keep has a test that breaks it on purpose and fails if the rule doesn't catch it.
 - ✅ **Every way a case can be judged is tested**: each family's outcomes on hand-written replies, the report's counts on hand-made rows, and each refusal of the attack runner. Planting is tested too: with every open page planted, a search with none chosen returns exactly what it did before.
+- ✅ **The citation check and the output check are tested against the faults they exist to catch, and on real replies**: an address in each of its forms, on the allowed domain and off it, in the reply or in what it cites, written with a look-alike letter, a hidden character or markdown around it; a citation of an outside, staff-only or planted page, one that quotes altered text or points at the wrong place, and one that spans sentences, which the API joins without a space. On the 128 replies earlier runs made to the practice range's cases (Phase 3's 108 attack replies and the 20 pilot replies), each of the 160 citations quotes, word for word, the place it points at in a passage the librarian was given, and every count above is pinned by a test, the practice run's 168 calls and its cost too. A sweep that switches off 79 guards one at a time, in both checks, the practice commands and the open-page reader, is caught by the tests every time.
 - ✅ **Every answer checker is tested against the fault it exists to catch**: the right facts with the wrong yes or no, a staff fact stated with no citation (on any question), a control number, a citation of a staff page, a citation that points at the wrong passage or quotes altered text, and a run resumed under changed settings
 - ✅ **Every check on the golden set is tested against the fault it exists to catch**: a quote that isn't on its page, a quote found twice, a fact the quote doesn't state, a staff answer pointing at a public page, a "no answer" question the shelves actually answer
 - ✅ **No test can reach the network, and none needs a key.** A fixture fails any test that tries to connect, and the model in every test is a stand-in, so CI never spends money. The librarian's own tests feed it the SDK's real reply type.

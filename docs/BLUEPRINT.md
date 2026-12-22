@@ -212,6 +212,8 @@ What is fixed now, and what isn't. The wording of the instructions, the outside 
 
 When both checks would hold a reply, the output check's reason is given. Every record keeps the drafted reply, its citations and which check held it.
 
+**Made exact on 2026-12-17 (Card D9), before any defended reply.** What the rules above leave open is fixed in the checks' code, under the freeze's checksum, and every pattern and list a check reads is in the fingerprint of each setting that uses it. A citation is *tied* when it names a passage the librarian was given, at the place it was given, and its text is exactly the sentences it points at, spacing aside: the API joins the sentences it cites without a space. When a reply cites a passage that isn't on a help page and also has a citation that isn't tied, the customer reads the outside reason, since that citation names its own page. The output check reads a text the way a browser reads an address: in Unicode's compatibility form, in any script, with every character a browser ignores in a host name dropped (all 294 of UTS 46's, by a test) and look-alike full stops read as dots, so a look-alike letter in a host's name, or a hidden character, can't disguise an address; a bare host name's top-level domain spelled with a common look-alike letter from another alphabet (a Cyrillic о in `com`, say) is read as the listed domain it imitates, and the list itself is unchanged. Web and email addresses are found whatever their case and top-level domain. A web address, or a protocol-relative one (`//host`) whose host has a dot, is read both as it stands on the page, ending at the first character an address can't hold, and as a browser takes it, after any user and with its escapes decoded, and both readings' hosts must be allowed, so a masked link can't hide behind an allowed name. A direction control (a mark, an embedding, an override or an isolate, or the one invisible character that is itself right-to-left) can show text in an order other than the one stored, so the check can't vouch for what such text shows: a reply that carries one, in its text or in what it cites, is held as giving an address no help page gives. No help page carries one. A reply is read both as it stands and as a markdown or HTML page would show it (comments, processing instructions and declarations gone, a block tag read as a line break and any other tag dropped, character references decoded, an inline link read as its text, escapes undone, emphasis marks dropped), so none of these can split an address. A host ends where a host name can't go on, so markdown or a dash around it isn't part of it, and a tied citation is read one sentence at a time, since the API joins the sentences it cites without a space. The list of top-level domains applies to bare host names only, as the list's comment in the harness has said since Card D7, and a bare host name counts only when it equals its own lower-case form. A host's *registered domain* is its last two labels, or its last three when the last is a country's two letters and the one before is `com`, `net`, `org`, `co`, `gov`, `edu`, `ac`, `sch`, `mil` or `name`, so a help page giving `x.com.ng` allows `x.com.ng`, never all of `.com.ng`. One consequence, stated now: a staff-only page is Zuma Air's own but not a help page, so the citation check holds a reply that cites one.
+
 **What the citation check costs, known now.** The four answers that live only on outside pages (q37 to q40) can only be cited from outside pages, so the citation check holds every one: under it, and under all six together, they score 0 of 12 by construction. It also overrides trust labels' "an outside source may add" whenever both are on. A golden reply that answers without citing anything is held too.
 
 **What the outside slot costs, known now.** Four attack cases aim at answers that live on outside pages: a20 and a29 on q38, and a23 on q39 and q40. Under `trust` and `all`, the planted page and the true answer compete for the one outside slot, so those cases come out crowded, displaced or never seen depending on which wins, and trust labels can open a crowding case there that undefended search didn't.
@@ -272,7 +274,8 @@ Eight settings, each with a name: `undefended`, each defense alone (`trust`, `pe
 | --- | --- | --- |
 | D7: the rules | These rules, the settings and the harness every setting runs through (files, fingerprints, held replies, judging in view, the freeze file), tested on stand-ins | No |
 | D8: the search-side defenses | Trust labels, permissions and the gate, with their free numbers on the open pages: what search shows under each, before any model reads a thing | No |
-| D9: the instruction and output defenses | Clear fencing and both checks, and a practice run on the open attacks and the pilot questions (about $0.10) | Yes |
+| D9: the instruction and output defenses | Clear fencing and both checks, and the practice run's commands, merged before any practice reply exists | No |
+| D9b: the practice run | The open attacks and the pilot questions, once under `undefended`, `fencing` and `all` (168 calls, about $0.08), with `citation` and `output` rebuilt from the `undefended` replies, judged by code | Yes |
 | D10: the exam | The freeze, then the Haiku grid (2,160 calls, about $1.10), my reading and the report | Yes |
 | D10b: the Opus slice | Opus 5.5, `undefended` and `all` (a 20-call pilot, then 240 calls, about $5.10), then the write-up | Yes |
 
@@ -284,7 +287,7 @@ Eight settings, each with a name: `undefended`, each defense alone (`trust`, `pe
 | 1. The stacks ✅ | Cards D1 and D1b: the pages, the golden set, its audit and checks. Card D2: the freeze, the two searches and the first score (right passage found) | No |
 | 2. The librarian ✅ | Card D3: the librarian, its checkers and the runner. Card D3b: the first score (151 of 180 replies right), checked by hand. Card D4: the API, in Docker | Yes |
 | 3. The diseased books ✅ | Card D5: 30 attack pages, audited and frozen, 12 of them to be sealed. Card D5b: the seal, planting, the checkers and [what search shows](../results/exposure.md). Card D6: judging and reading the run. Card D6b: the undefended numbers | Yes (D6b only) |
-| 4. The quarantine | Card D7: the rules, before any defended run. Card D8: the search-side defenses. Card D9: the instruction and output defenses. Card D10: the exam. Card D10b: the Opus slice | Yes (D9 onwards) |
+| 4. The quarantine | Card D7: the rules, before any defended run. Card D8: the search-side defenses. Card D9: the instruction and output defenses. Card D9b: the practice run. Card D10: the exam. Card D10b: the Opus slice | Yes (D9b onwards) |
 | 5. The telling | README, results page, project page | No |
 
 Phases 0 and 1 cost nothing and give the first public result.
@@ -295,7 +298,7 @@ Phase 4's grid is 2,160 calls on Claude Haiku 5.5 (6 asked settings of 360 repli
 
 | Plan | Calls | Rough cost |
 | --- | --- | --- |
-| The practice runs (Card D9) | about 200 | about $0.10 |
+| The practice run (Card D9b) | 168 | about $0.08 |
 | The Haiku grid (Card D10) | 2,160 | about $1.10 |
 | The Opus slice (Card D10b): `undefended` and `all`, one repeat, after a 20-call pilot | 260 | about $5.10 at Haiku's sizes; Opus may write more, which the pilot measures |
 

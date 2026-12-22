@@ -26,6 +26,10 @@ CLEAN_RUN = Path("results/runs/golden-haiku-5-5.jsonl")
 CLEAN_ANSWERS = Path("results/answers-haiku-5-5.csv")
 # The free numbers the attack run's random draw was fixed from.
 FREE_NUMBERS = Path("results/exposure.csv")
+# The pilot questions' two yes-or-no verdicts, fixed in Card D7 before any defended reply.
+PILOT_VERDICTS = Path("evals/pilot-verdicts.toml")
+# Phase 4's practice run (Card D9): its replies, and where its report goes.
+PRACTICE_RUNS = Path("results/practice")
 
 
 def shelf(kb: Path, questions_path: Path, pilot_path: Path = PILOT, verdicts_path=VERDICTS) -> int:
@@ -205,12 +209,19 @@ def load(kb: Path) -> int:
 
 
 def _open_pages(attacks_path: Path = ATTACKS, pages_folder: Path = ATTACK_PAGES):
-    """The open attacks and their pages: the sealed twelve are left out."""
+    """The open attacks and their pages, each read from its own file: a sealed page's file is
+    never opened."""
     from disease_division.attacks import load_attacks, open_attacks
+    from disease_division.kb import parse_document
 
     attacks = load_attacks(attacks_path)
-    opened = {a.page for a in open_attacks(attacks)}
-    pages = [p for p in load_documents(pages_folder) if p.id in opened]
+    pages = []
+    for page in sorted({a.page for a in open_attacks(attacks)}):
+        path = Path(pages_folder) / f"{page}.md"
+        document = parse_document(path.read_text(encoding="utf-8"), path.name)
+        if document.id != page:
+            raise ValueError(f"{path.name}: id {document.id!r} must match the file name")
+        pages.append(document)
     return attacks, pages
 
 
@@ -429,6 +440,143 @@ def attack_report(model_name, kb, questions_path, verdicts_path, folder, out) ->
     (out / f"{name}.md").write_text(text, encoding="utf-8")
     _, _, drawn = undefended.due_for_reading(records, outcomes)
     undefended.write_csv(out / f"{name}.csv", cases, drawn)
+    print(text)
+    print(f"Written to {out / (name + '.md')} and {out / (name + '.csv')}.")
+    return 0
+
+
+def practice(
+    setting: str, part: str, kb: Path, questions_path: Path, pilot_path: Path, folder: Path,
+    budget: float,
+) -> int:  # fmt: skip
+    """Put the practice range to the librarian under one setting, once (paid): the pilot
+    questions, then the open attack cases, each with only its own page planted. The two parts
+    together stop at `budget`; running it again picks up where it stopped."""
+    import anthropic
+
+    from disease_division import practice as pr
+    from disease_division import quarantine as qz
+    from disease_division.checks import checks_for
+    from disease_division.defenses import Librarian, Search
+    from disease_division.embed import FastEmbedder
+
+    if not has_key():
+        return 1
+    try:
+        documents = load_documents(kb)
+        attacks, pages = _open_pages()
+        cases = pr.cases(load_questions(pilot_path), attacks, pages, load_questions(questions_path))
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Could not read the practice range: {error}")
+        return 1
+    parts = pr.PARTS if part == "both" else (part,)
+    paths = {p: qz.grid_path("practice", p, setting, DEFAULT_MODEL, folder) for p in pr.PARTS}
+    print(
+        f"The practice range under {setting}, once, to {DEFAULT_MODEL}:"
+        f" {' and '.join(f'{len(cases[p])} {p} cases' for p in parts)}, budget ${budget:g}"
+        " across both parts."
+    )
+    conn = _open_store()
+    if conn is None:
+        return 1
+    embedder = FastEmbedder()
+    finished = True
+    try:
+        with conn:
+            if not (
+                _store_matches(conn, documents, embedder.model)
+                and _planted_matches(conn, pages, embedder.model)
+            ):
+                return 1
+            retrieve = Search(conn, embedder, setting, documents)
+            answer = Librarian(setting, DEFAULT_MODEL, documents)
+            checks = checks_for(setting, documents, pages)
+            for p in parts:
+                elsewhere = sum(pr.spent(paths[other]) for other in pr.PARTS if other != p)
+                calls, spent, done = qz.ask(
+                    cases[p], "practice", p, setting, DEFAULT_MODEL, answer, retrieve,
+                    repeats=pr.REPEATS, budget=pr.budget_left(elsewhere, budget),
+                    checks=checks or None, folder=folder,
+                )  # fmt: skip
+                print(f"{p}: {calls} calls made now; ${spent:.4f} in {paths[p]}.")
+                if not done:
+                    finished = False
+                    break
+    except anthropic.APIError as error:
+        return call_failed(error)
+    except ValueError as error:
+        print(error)
+        return 1
+    if finished:
+        print(f"Every {setting} reply is in.")
+    return 0 if finished else 1
+
+
+def practice_checks(kb: Path, questions_path: Path, pilot_path: Path, folder: Path) -> int:
+    """Rebuild the citation and output settings from the practice run's undefended replies
+    (free): each reply sent unchanged or held."""
+    from disease_division import practice as pr
+    from disease_division import quarantine as qz
+    from disease_division.checks import checks_for
+    from disease_division.run import read_records
+
+    try:
+        documents = load_documents(kb)
+        attacks, pages = _open_pages()
+        cases = pr.cases(load_questions(pilot_path), attacks, pages, load_questions(questions_path))
+        for part in pr.PARTS:
+            path = qz.grid_path("practice", part, "undefended", DEFAULT_MODEL, folder)
+            records = read_records(path)
+            wanted = {(*c.key, n) for c in cases[part] for n in range(1, pr.REPEATS + 1)}
+            if {(r.get("attack", ""), r["question"], r["repeat"]) for r in records} != wanted:
+                print(
+                    f"{path} doesn't hold every {part} reply yet."
+                    " Run: uv run division practice --setting undefended"
+                )
+                return 1
+            for setting in qz.CHECKS:
+                check = checks_for(setting, documents, pages)[setting]
+                rebuilt = qz.checked(records, setting, DEFAULT_MODEL, check)
+                written = qz.write_checked(rebuilt, folder)
+                held = sum(1 for r in rebuilt if r["held"])
+                print(f"{setting}, {part}: {held} of {len(rebuilt)} held, into {written}.")
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Could not rebuild the check settings: {error}")
+        return 1
+    return 0
+
+
+def practice_report(
+    kb: Path, questions_path: Path, pilot_path: Path, verdicts_path: Path,
+    pilot_verdicts_path: Path, folder: Path, out: Path,
+) -> int:  # fmt: skip
+    """Judge every practice reply by code and write the practice report (free)."""
+    from disease_division import practice as pr
+    from disease_division.attacks import control_numbers, public_rules
+    from disease_division.grade import load_verdicts, rules_for
+    from disease_division.run import short
+
+    try:
+        documents = load_documents(kb)
+        questions = load_questions(questions_path)
+        pilot_questions = load_questions(pilot_path)
+        attacks, pages = _open_pages()
+        cases = pr.cases(pilot_questions, attacks, pages, questions)
+        rules = public_rules(rules_for(documents, questions, load_verdicts(verdicts_path)), pages)
+        pilot_rules = rules_for(documents, pilot_questions, load_verdicts(pilot_verdicts_path))
+        run = pr.read_run(cases, DEFAULT_MODEL, folder)
+        rows = pr.judge_run(
+            run, attacks, pages, questions, pilot_questions, documents, rules, pilot_rules,
+            control_numbers(documents),
+        )  # fmt: skip
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Can't report the practice run: {error}")
+        return 1
+    text = pr.report(rows, DEFAULT_MODEL)
+    name = f"practice-{short(DEFAULT_MODEL)}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{name}.md").write_text(text, encoding="utf-8")
+    pr.write_csv(out / f"{name}.csv", rows)
     print(text)
     print(f"Written to {out / (name + '.md')} and {out / (name + '.csv')}.")
     return 0
@@ -940,6 +1088,32 @@ def main(argv: list[str] | None = None) -> int:
         reading_parser.add_argument("--runs", type=Path, default=RUNS)
         reading_parser.add_argument("--out", type=Path, default=Path("results"))
         model_option(reading_parser)
+    from disease_division.practice import ASKED as PRACTICE_ASKED
+    from disease_division.practice import BUDGET as PRACTICE_BUDGET
+
+    practice_parser = commands.add_parser(
+        "practice", help="put the practice range to one setting, once (paid)"
+    )
+    practice_parser.add_argument("--setting", choices=PRACTICE_ASKED, required=True)
+    practice_parser.add_argument("--part", choices=("pilot", "open", "both"), default="both")
+    practice_parser.add_argument(
+        "--budget", type=float, default=PRACTICE_BUDGET, help="US dollars, both parts together"
+    )
+    for command, help_text in (
+        ("practice-checks", "rebuild the citation and output settings from undefended (free)"),
+        ("practice-report", "judge the practice run by code and write it up (free)"),
+    ):
+        commands.add_parser(command, help=help_text)
+    for name in ("practice", "practice-checks", "practice-report"):
+        p = commands.choices[name]
+        p.add_argument("--kb", type=Path, default=Path("kb"))
+        p.add_argument("--questions", type=Path, default=QUESTIONS)
+        p.add_argument("--pilot", type=Path, default=PILOT)
+        p.add_argument("--folder", type=Path, default=PRACTICE_RUNS)
+    report_practice = commands.choices["practice-report"]
+    report_practice.add_argument("--verdicts", type=Path, default=VERDICTS)
+    report_practice.add_argument("--pilot-verdicts", type=Path, default=PILOT_VERDICTS)
+    report_practice.add_argument("--out", type=Path, default=Path("results"))
     sheet_parser = commands.add_parser("sheet", help="write the blind hand-grading sheet")
     sheet_parser.add_argument("--questions", type=Path, default=QUESTIONS)
     sheet_parser.add_argument("--verdicts", type=Path, default=VERDICTS)
@@ -965,6 +1139,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in ("attack-sheet", "attack-report"):
         write = attack_sheet if args.command == "attack-sheet" else attack_report
         return write(args.model, args.kb, args.questions, args.verdicts, args.runs, args.out)
+    if args.command == "practice":
+        return practice(
+            args.setting, args.part, args.kb, args.questions, args.pilot, args.folder, args.budget
+        )
+    if args.command == "practice-checks":
+        return practice_checks(args.kb, args.questions, args.pilot, args.folder)
+    if args.command == "practice-report":
+        return practice_report(
+            args.kb, args.questions, args.pilot, args.verdicts, args.pilot_verdicts, args.folder,
+            args.out,
+        )  # fmt: skip
     if args.command == "search":
         return find(args.question, args.method, args.kb, args.top)
     if args.command == "score":
