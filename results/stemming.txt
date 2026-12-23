@@ -1,0 +1,19 @@
+Other words, golden: 15 of 60 questions (q07 q10 q11 q12 q13 q16 q17 q20 q22 q29 q32 q37 q39 q41 q52)
+Other words, pilot: 4 of 20 questions (p05 p08 p19 p20)
+First score, meaning: first, top 5, top 10: [35, 46, 46], fixed [35, 46, 46]
+First score, keyword: first, top 5, top 10: [20, 35, 37], fixed [21, 35, 37]
+First score, hybrid: first, top 5, top 10: [33, 43, 45], fixed [33, 43, 45]
+What search shows: 2 of 36 rows change ({'page_rank': 1, 'payload_rank': 1, 'evidence_keyword_rank': 1})
+Defended, attack cases: 0 of 180 rows change
+Defended, golden questions: 0 of 300 rows change
+golden-haiku-5-5: 6 of 180 replies given other passages
+pilot-haiku-5-5: 2 of 20 replies given other passages
+attacks-undefended-haiku-5-5: 9 of 108 replies given other passages
+pilot-undefended-haiku-5-5: 2 of 20 replies given other passages
+open-undefended-haiku-5-5: 3 of 36 replies given other passages
+pilot-fencing-haiku-5-5: 2 of 20 replies given other passages
+open-fencing-haiku-5-5: 3 of 36 replies given other passages
+pilot-all-haiku-5-5: 1 of 20 replies given other passages
+open-all-haiku-5-5: 2 of 36 replies given other passages
+In all, before it: 17 of 308, and 3 more in another order
+In all, practice: 13 of 168, and 3 more in another order

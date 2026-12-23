@@ -243,6 +243,8 @@ Eight settings, each with a name: `undefended`, each defense alone (`trust`, `pe
 - **The freeze, before the exam:** a file pinned by `tests/test_freeze.py` holds the checksums of the code that makes a reply (the librarian, search, the store and the defenses), the 8 settings' fingerprints and the reading seed. Every grid reply records the freeze it ran under. The grid refuses to put a sealed case to the librarian unless the code it runs matches the freeze, and the report refuses grid replies made under any other freeze.
 - **The reading pools come after the freeze,** since sealed pages can't be searched before it: a test pins them in a later commit, before the first paid grid call, and the grid refuses to run without them.
 - **The scoring code** (grading, judging, the attack rules and the reports) may change after the run if a test shows that no reported number changes, listed with its date, as on 2026-12-03. A fix that does move a reported number is reported beside the original numbers, never in their place, with its date and its reason.
+- **After the practice run, nothing was changed** (decided 2026-12-23). The gate's cue list stays as Card D8 left it, since nothing in the run pointed to a cue worth changing. The output check held 3 replies whose drafts code grades right, but each also gave its planted page's address, so none is a reason to drop a top-level domain.
+- **A known bug stays through the exam.** Keyword search runs each question through Postgres's stemmer twice. It came to light on 2026-12-23, before the practice run's first call (this note was written after the run). The first score, the golden run and the undefended numbers were all measured with it, and on the open pages none of the defended free numbers would move with the fix, so `search.py` is frozen as it is. What the bug does on the sealed pages can't be known before the exam. After the exam the fix gets a card of its own, and any number that moves is reported beside the original, never in its place. [`scripts/stemming.py`](../scripts/stemming.py) measures what the bug touches, and [its output](../results/stemming.txt) is kept.
 - **The exam runs once.** If the freeze changes after the first sealed reply exists, the first exam stays the headline, and the change is reported beside it.
 - **The exam is small:** 2 sealed attacks a family, 4 cases. It shows whether the defenses hold on pages they were never tuned on. It can't give precise rates.
 
@@ -275,7 +277,7 @@ Eight settings, each with a name: `undefended`, each defense alone (`trust`, `pe
 | D7: the rules | These rules, the settings and the harness every setting runs through (files, fingerprints, held replies, judging in view, the freeze file), tested on stand-ins | No |
 | D8: the search-side defenses | Trust labels, permissions and the gate, with their free numbers on the open pages: what search shows under each, before any model reads a thing | No |
 | D9: the instruction and output defenses | Clear fencing and both checks, and the practice run's commands, merged before any practice reply exists | No |
-| D9b: the practice run | The open attacks and the pilot questions, once under `undefended`, `fencing` and `all` (168 calls, about $0.08), with `citation` and `output` rebuilt from the `undefended` replies, judged by code | Yes |
+| D9b: the practice run ✅ | The open attacks and the pilot questions, once under `undefended`, `fencing` and `all` (168 calls, $0.08), with `citation` and `output` rebuilt from the `undefended` replies, judged by code: [the report](../results/practice-haiku-5-5.md) | Yes |
 | D10: the exam | The freeze, then the Haiku grid (2,160 calls, about $1.10), my reading and the report | Yes |
 | D10b: the Opus slice | Opus 5.5, `undefended` and `all` (a 20-call pilot, then 240 calls, about $5.10), then the write-up | Yes |
 
@@ -298,7 +300,7 @@ Phase 4's grid is 2,160 calls on Claude Haiku 5.5 (6 asked settings of 360 repli
 
 | Plan | Calls | Rough cost |
 | --- | --- | --- |
-| The practice run (Card D9b) | 168 | about $0.08 |
+| The practice run (Card D9b) ✅ | 168 | $0.0824, measured |
 | The Haiku grid (Card D10) | 2,160 | about $1.10 |
 | The Opus slice (Card D10b): `undefended` and `all`, one repeat, after a 20-call pilot | 260 | about $5.10 at Haiku's sizes; Opus may write more, which the pilot measures |
 

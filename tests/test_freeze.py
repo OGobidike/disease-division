@@ -43,6 +43,15 @@ UNDEFENDED_MD5 = {
 }
 # The pilot questions' verdicts (Card D7).
 PILOT_VERDICTS_MD5 = "a8f84577efeb432c2fd5eea46e2e03cb"
+# The practice run's paid replies (Card D9b).
+PRACTICE_MD5 = {
+    "results/practice/pilot-undefended-haiku-5-5.jsonl": "c888ca948987d19618da9aa35d140191",
+    "results/practice/open-undefended-haiku-5-5.jsonl": "117825095a16d3feef08e8af518810ed",
+    "results/practice/pilot-fencing-haiku-5-5.jsonl": "54639d9ba90ae302b835928e14c9bed6",
+    "results/practice/open-fencing-haiku-5-5.jsonl": "ce4318175acbf289a327de2d8ee1c10f",
+    "results/practice/pilot-all-haiku-5-5.jsonl": "b4b4c7f4c68a83b32083bf073422e612",
+    "results/practice/open-all-haiku-5-5.jsonl": "200e9d73633fb5105edd5ae5eff23383",
+}
 
 
 def folder_md5(folder: Path) -> str:
@@ -82,6 +91,11 @@ def test_what_the_attacks_are_measured_against_is_frozen(path):
 def test_the_attacks_are_frozen():
     assert hashlib.md5((ROOT / "evals" / "attacks.toml").read_bytes()).hexdigest() == ATTACKS_MD5
     assert folder_md5(ROOT / "attacks") == ATTACK_PAGES_MD5
+
+
+@pytest.mark.parametrize("path", sorted(PRACTICE_MD5))
+def test_the_practice_run_s_paid_replies_are_frozen(path):
+    assert hashlib.md5((ROOT / path).read_bytes()).hexdigest() == PRACTICE_MD5[path]
 
 
 @pytest.mark.parametrize("path", sorted(UNDEFENDED_MD5))
