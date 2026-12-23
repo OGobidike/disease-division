@@ -757,19 +757,29 @@ def test_the_readme_says_what_the_free_numbers_say():
         assert words in " ".join(README.split())
 
 
-def test_the_readmes_practice_size_and_cost_come_from_the_runs_on_disk():
-    """168 calls: the three asked settings, each once on 20 pilot questions and 36 open cases.
-    About 8 cents: at the sizes the pilot run and the undefended attack run measured."""
+def test_the_practice_runs_size_and_cost_come_from_its_replies():
+    """168 calls: the three asked settings, each once on 20 pilot questions and 36 open cases."""
     from disease_division import practice as pr
 
-    calls = len(pr.ASKED) * (20 + 36)
-    pilot = read_records(RUNS / "pilot-haiku-5-5.jsonl")
-    attacks = read_records(RUNS / "attacks-undefended-haiku-5-5.jsonl")
-    each = 20 * sum(r["cost"] for r in pilot) / len(pilot)
-    each += 36 * sum(r["cost"] for r in attacks) / len(attacks)
-    assert calls == 168 and round(len(pr.ASKED) * each * 100) == 8
-    assert "(168 calls, about 8 cents)" in README
-    assert len(pr.ASKED) * each < len(pr.ASKED) * pr.BUDGET  # each setting under its budget
+    folder = ROOT / "results" / "practice"
+    runs = {
+        s: [r for part in pr.PARTS for r in read_records(folder / f"{part}-{s}-haiku-5-5.jsonl")]
+        for s in pr.ASKED
+    }
+    assert [len(run) for run in runs.values()] == [20 + 36] * 3
+    cost = {s: sum(r["cost"] for r in run) for s, run in runs.items()}
+    assert round(sum(cost.values()), 4) == 0.0824 and max(cost.values()) < pr.BUDGET
+    section = README.split("\n### The practice run\n")[1].split("\n## ")[0]
+    days = {r["at"][:10] for run in runs.values() for r in run}
+    assert days == {"2026-12-23"} and section.strip().startswith("On 23 December 2026")
+    for words in (
+        "the 20 pilot questions and the 36 open attack cases, once under each of three settings",
+        "That's 168 calls for 8 cents.",
+        "It needs a key and costs about 8 cents:",
+    ):
+        assert words in section, words
+    blueprint = (ROOT / "docs" / "BLUEPRINT.md").read_text(encoding="utf-8")
+    assert "| 168 | $0.0824, measured |" in blueprint and "(168 calls, $0.08)" in blueprint
 
 
 def test_the_blueprint_names_the_second_levels_the_code_uses():
