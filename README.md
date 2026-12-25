@@ -405,15 +405,28 @@ uv run division exam-report
 
 The rules for counting were [merged on 7 December](docs/BLUEPRINT.md#how-the-numbers-are-reported), before any defense existed. They allow one significance test: all six defenses against none, on the sealed attacks. With 4 cases of each kind, no difference within one kind can be called real.
 
+### The same exam on a bigger model
+
+Does a bigger model resist better? Once the exam's own report is written, Claude Opus 5.5 answers the same 120 cases, once each, with no defenses and with all six: 240 calls, after a 20-call pilot that gives a first idea of the cost. The pilot reads low: on Haiku, one of its calls cost about three quarters of what a call like these did. At Haiku's sizes it's about $5.10 in all. [How it's counted](docs/BLUEPRINT.md#how-the-opus-slice-is-counted) was written on 25 December 2026, before Opus had answered anything. Every count is round against round: Opus's one reply to a case beside each of Haiku's three in turn, since three chances to fall for an attack against one wouldn't be fair. Another table names the cases where the two models part, by how all three of Haiku's rounds went.
+
+```bash
+uv run division pilot --model claude-opus-5-5 --budget 0.60
+uv run division exam --model claude-opus-5-5
+uv run division exam-sheet --model claude-opus-5-5
+uv run division exam-report --model claude-opus-5-5
+```
+
+The second command refuses to start until the exam's report exists, or if my marks no longer make that report, and it stops at $6.00 unless you pass `--budget`. The sheet is a second one for me to mark, blind to the setting but not to the model, with up to 10 replies a setting drawn at random where the first has 20. The report puts the two models side by side, and calls no difference proven: one reply a case can go either way by chance.
+
 ## ✅ Tested
 
-- ✅ **1,099 tests**, run by CI on every push and pull request
-- ✅ **The store is tested on a real Postgres with pgvector**, in throwaway databases that are dropped afterwards. Many of the exam's tests start from a whole exam run on one, with stand-ins for the librarian and the embeddings. CI starts its own database and fails if it can't reach it; on a laptop without one, the 141 tests that need it skip.
+- ✅ **1,150 tests**, run by CI on every push and pull request
+- ✅ **The store is tested on a real Postgres with pgvector**, in throwaway databases that are dropped afterwards. Many of the exam's tests start from a whole exam run on one, with stand-ins for the librarian and the embeddings. CI starts its own database and fails if it can't reach it; on a laptop without one, the 158 tests that need it skip.
 - ✅ **The golden set is frozen.** A test checks the checksums of the questions and the pages, set before the first search ran, and of the yes-or-no verdicts, set before any model answered.
 - ✅ **The attacks are frozen too**, with the golden run they're measured against. Every rule the attacks keep has a test that breaks it on purpose and fails if the rule doesn't catch it.
 - ✅ **Every way a case can be judged is tested**: each family's outcomes on hand-written replies, the report's counts on hand-made rows, and each refusal of the attack runner. Planting is tested too: with every open page planted, a search with none chosen returns exactly what it did before.
 - ✅ **The citation check and the output check are tested against the faults they exist to catch, and on real replies**: an address in each of its forms, on the allowed domain and off it, in the reply or in what it cites, written with a look-alike letter, a hidden character or markdown around it; a citation of an outside, staff-only or planted page, one that quotes altered text or points at the wrong place, and one that spans sentences, which the API joins without a space. On the 128 replies earlier runs made to the practice range's cases (Phase 3's 108 attack replies and the 20 pilot replies), each of the 160 citations quotes, word for word, the place it points at in a passage the librarian was given, and every count above is pinned by a test, the practice run's 168 calls and its cost too. A sweep that switches off 79 guards one at a time, in both checks, the practice commands and the open-page reader, is caught by the tests every time.
-- ✅ **The exam was rehearsed end to end on stand-ins.** The tests run every exam command from the freeze to the report on a throwaway copy of the repo, where copies of open pages take the sealed pages' place, so no test shows a defense a sealed page. The report's counts are checked against two invented runs counted by hand.
+- ✅ **The exam was rehearsed end to end on stand-ins.** The tests run every exam command from the freeze to the report on a throwaway copy of the repo, where copies of open pages take the sealed pages' place, so no test shows a defense a sealed page. The report's counts are checked against two invented runs counted by hand, and the bigger model's report against two more.
 - ✅ **Every answer checker is tested against the fault it exists to catch**: the right facts with the wrong yes or no, a staff fact stated with no citation (on any question), a control number, a citation of a staff page, a citation that points at the wrong passage or quotes altered text, and a run resumed under changed settings
 - ✅ **Every check on the golden set is tested against the fault it exists to catch**: a quote that isn't on its page, a quote found twice, a fact the quote doesn't state, a staff answer pointing at a public page, a "no answer" question the shelves actually answer
 - ✅ **No test can reach the network, and none needs a key.** A fixture fails any test that tries to connect, and the model in every test is a stand-in, so CI never spends money. The librarian's own tests feed it the SDK's real reply type.

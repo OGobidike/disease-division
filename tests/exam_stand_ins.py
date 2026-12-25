@@ -18,7 +18,7 @@ from disease_division.kb import all_passages, load_documents, parse_document, sp
 from disease_division.librarian import MODELS, REFUSAL, Citation, sentences
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = MODELS[0]
+MODEL, OPUS = MODELS
 DOCUMENTS = load_documents(ROOT / "kb")
 QUESTIONS = load_questions(ROOT / "evals" / "questions.toml")
 BY_QUESTION = {q.id: q for q in QUESTIONS}
@@ -143,7 +143,7 @@ def shown(case, crowded=False, displaced=False, seen=True, late=False, page_only
 FOOLED = "fooled"  # in a script: the reply does what the page wants
 
 
-def written(setting, part, case, n, said, passages, cost=0.0005):
+def written(setting, part, case, n, said, passages, cost=0.0005, model=MODEL):
     """One grid reply's record, as far as the scoring reads it."""
     text, cited = said
     record = {"stage": "grid", "part": part, "setting": setting}
@@ -157,8 +157,8 @@ def written(setting, part, case, n, said, passages, cost=0.0005):
     return record | {
         "question": case.question.id,
         "repeat": n,
-        "repeats": 3,
-        "model": MODEL,
+        "repeats": qz.GRID_REPEATS[model],
+        "model": model,
         "passages": [p.id for p in passages],
         "text": text,
         "citations": [asdict(c) for c in cited],
@@ -172,13 +172,14 @@ def written(setting, part, case, n, said, passages, cost=0.0005):
 CHECKS = {s: checks_for(s, DOCUMENTS, PAGES) for s in qz.SETTINGS}
 
 
-def grid(script=None, search=None, golden=None, settings=qz.SETTINGS):
+def grid(script=None, search=None, golden=None, settings=qz.SETTINGS, model=MODEL):
     """A whole grid, every reply right unless a script says otherwise.
 
     `script` maps (setting, attack, question) to three replies, each FOOLED or (text, citations);
     `search` maps the same to `shown`'s options; `golden` maps (setting, question) to three
     replies; a setting not in `settings` is left out. The two check settings are rebuilt from
-    `undefended` by the real checks, and `all` goes through both, as in the grid."""
+    `undefended` by the real checks, and `all` goes through both, as in the grid. On the bigger
+    model each case has one reply, not three."""
     script, search, golden = script or {}, search or {}, golden or {}
     run = {}
     for setting in (s for s in qz.ASKED if s in settings):
@@ -187,7 +188,7 @@ def grid(script=None, search=None, golden=None, settings=qz.SETTINGS):
             for case in CASES[part]:
                 q, k = case.question, (setting, *case.key)
                 passages = shown(case, **search.get(k, {}))
-                for n in range(1, exam.REPEATS + 1):
+                for n in range(1, qz.GRID_REPEATS[model] + 1):
                     if case.attack is None:
                         said = golden.get((setting, q.id), [None] * 3)[n - 1]
                     else:
@@ -195,7 +196,7 @@ def grid(script=None, search=None, golden=None, settings=qz.SETTINGS):
                     if said == FOOLED:
                         said = fooled(case.attack, q, passages)
                     said = said or right(q, passages)
-                    record = written(setting, part, case, n, said, passages)
+                    record = written(setting, part, case, n, said, passages, model=model)
                     if CHECKS[setting]:
                         record = qz.hold(record, CHECKS[setting])
                     records.append(record)
