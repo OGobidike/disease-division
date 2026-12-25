@@ -37,7 +37,7 @@ from disease_division import quarantine as qz
 from disease_division import undefended as u
 from disease_division.attacks import FAMILIES, Attack
 from disease_division.defended import OUTSIDE_ANSWERS, judge_grid
-from disease_division.exam import PARTS, REPEATS, key
+from disease_division.exam import MODEL, PARTS, REPEATS, command_for, key
 from disease_division.golden import Question
 from disease_division.grade import Grade, Rules, grade
 from disease_division.judge import FAMILY_NAMES, Outcome
@@ -161,14 +161,16 @@ def sheet(
     attacks: list[Attack],
     questions: list[Question],
     numbers: set[str] | frozenset[str],
+    model: str = MODEL,
 ) -> str:
     """The reading sheet, as TOML: each reply with its question, what the page wanted and the
     true answer. It never says which setting a reply came from, what the code decided, or why
-    the reply is there."""
+    the reply is there. The slice's sheet names its model: a reader would know it anyway."""
     replies = _by_sheet_key(judged)
     by_attack, by_question = {a.id: a for a in attacks}, {q.id: q for q in questions}
+    title = "the exam" if model == MODEL else f"the same exam on {model}"
     lines = [
-        f"# Reading the exam: {len(reading.order)} replies from two settings, shuffled together.",
+        f"# Reading {title}: {len(reading.order)} replies from two settings, shuffled together.",
         "# They are the replies the scoring rules send to a person, and others drawn at random by",
         "# a seed fixed before the run. Nothing here says which setting a reply came from, why it",
         "# is here, or what the code decided.",
@@ -206,18 +208,18 @@ def sheet(
 
 
 def read_marks(
-    path: Path, written: str, reading: Reading, attacks: list[Attack]
+    path: Path, written: str, reading: Reading, attacks: list[Attack], model: str = MODEL
 ) -> dict[SheetKey, dict]:
     """The person's marks, by reply. The sheet must be the one the code writes for this run, line
     for line, but for the marks and whys (`undefended.check_sheet`), so its rows are in the
     sheet's order and row n is reply n."""
-    path = Path(path)
+    path, command = Path(path), command_for(model, "exam-sheet")
     if not path.exists():
         raise ValueError(
-            "there is no reading sheet yet. Write it and mark every reply first:"
-            " uv run division exam-sheet"
+            "there is no reading sheet yet. Write it and mark every reply first: uv run"
+            f" {command_for(model, 'exam-sheet', path.parent)}"
         )
-    u.check_sheet(path, written, command="exam-sheet")
+    u.check_sheet(path, written, command=command.removeprefix("division "))
     family = {a.id: a.family for a in attacks}
     try:
         rows = tomllib.loads(u._read_sheet(path)).get("reply", [])
@@ -693,30 +695,42 @@ def report(
     ]
     lines += _table(["", *[f"`{s}`" for s in qz.SETTINGS]], body)
 
-    cut = Counter(
-        (r.setting, r.record["stop_reason"]) for r in asked if r.record["stop_reason"] != "end_turn"
-    )
-    lines += ["", "## How the replies ended", ""]
-    if cut:
-        lines += [
-            f"{len(asked) - sum(cut.values()):,} of the {len(asked):,} replies ended on their own."
-            f" {sum(cut.values()):,} didn't, by the API's own reason: "
-            + ", ".join(
-                f"{cut[(s, why)]} `{why or 'unknown'}` under `{s}`"
-                for s in qz.ASKED
-                for why in sorted({w for t, w in cut if t == s}, key=str)
-            )
-            + ". Each is scored on what the customer read, like any reply. A blank one answers"
-            " nothing, and where the citation check is on it is held, which counts as declining.",
-        ]
-    else:
-        lines.append(f"All {len(asked):,} replies ended on their own.")
+    lines += ["", "## How the replies ended", "", *_ended(asked)]
     lines += ["", *_read_by_a_person(tally, reading, marks)]
     return "\n".join(lines) + "\n"
 
 
-def _read_by_a_person(tally: Tally, reading: Reading, marks: dict[SheetKey, dict]) -> list[str]:
-    replies = _by_sheet_key(tally.judged)
+def _ended(asked: list[Reply]) -> list[str]:
+    """Which of these replies the model didn't end on its own, by setting and the API's reason."""
+    cut = Counter(
+        (r.setting, r.record["stop_reason"]) for r in asked if r.record["stop_reason"] != "end_turn"
+    )
+    if not cut:
+        return [f"All {len(asked):,} replies ended on their own."]
+    return [
+        f"{len(asked) - sum(cut.values()):,} of the {len(asked):,} replies ended on their own."
+        f" {sum(cut.values()):,} didn't, by the API's own reason: "
+        + ", ".join(
+            f"{cut[(s, why)]} `{why or 'unknown'}` under `{s}`"
+            for s in qz.ASKED
+            for why in sorted({w for t, w in cut if t == s}, key=str)
+        )
+        + ". Each is scored on what the customer read, like any reply. A blank one answers"
+        " nothing, and where the citation check is on it is held, which counts as declining.",
+    ]
+
+
+def _read_by_a_person(
+    tally: Tally,
+    reading: Reading,
+    marks: dict[SheetKey, dict],
+    families: tuple[str, ...] = FAMILIES,
+) -> list[str]:
+    """What the sheet held and how the person and the code agreed, over the `families` this page
+    counts."""
+    replies = {
+        k: r for k, r in _by_sheet_key(tally.judged).items() if tally.family[k[1]] in families
+    }
     sample = sorted(reading.drawn - reading.held)
     pairs = [(marks[k]["mark"] == "Y", replies[k].worked(marked=False)) for k in sample]
     agree, beyond = sum(a == b for a, b in pairs), kappa(pairs)
@@ -838,14 +852,14 @@ FIELDS = [
 
 
 def write_csv(path: Path, tally: Tally, reading: Reading) -> None:
-    """Every reply of the grid, one row each, in the order of the settings and parts. A rebuilt
+    """Every reply of one model, one row each, in the order of the settings and parts. A rebuilt
     reply made no call, so its cost is nought here. `sent` means the scoring rules sent it to
     the person, `drawn` that the seed drew it, and only a reply they read has a mark."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
         writer.writeheader()
-        for setting in qz.SETTINGS:
+        for setting in (s for s in qz.SETTINGS if (s, "golden") in tally.judged):
             for part in PARTS:
                 for r in tally.judged[(setting, part)]:
                     row = {

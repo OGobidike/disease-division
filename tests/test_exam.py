@@ -956,13 +956,17 @@ def test_a_sheet_whose_text_was_edited_is_refused(finished, capsys):
 def ready(world, tmp_path, monkeypatch, fake_embedder):
     """A copy of the exam as it stands before the first paid call, with stand-ins for the key,
     the store and the librarian, and a search that gives what the search numbers hold."""
-    from disease_division import embed
-
     folder = tmp_path / "copy"
     shutil.copytree(world[0], folder)
     for path in (folder / "results/grid").glob("*.jsonl"):
         path.unlink()
     monkeypatch.chdir(folder)
+    return folder, standing_in(monkeypatch, fake_embedder)
+
+
+def standing_in(monkeypatch, fake_embedder):
+    """Put the stand-ins in place in the folder the test runs in. Returns the search."""
+    from disease_division import embed
 
     class Conn:
         def __enter__(self):
@@ -1000,7 +1004,7 @@ def ready(world, tmp_path, monkeypatch, fake_embedder):
     monkeypatch.setattr(df, "Librarian", Fooled)
     monkeypatch.setattr(qz, "plugged_in", lambda function: None)
     Fooled.calls.clear()
-    return folder, Search
+    return Search
 
 
 def test_one_setting_and_one_part_can_be_asked_alone(ready, capsys):
@@ -1668,3 +1672,268 @@ def test_the_modules_name_their_own_paths():
     assert str(exam.INPUTS_PATH) == "results/grid/inputs.json"
     assert str(exam.SEARCH_PATH) == "results/grid/search.csv"
     assert exam_report.ALPHA == 0.05
+
+
+# ---- the slice on the bigger model (Card D10b) --------------------------------------------------
+
+BIG = ["--model", x.OPUS]
+THE_SLICE = {f"{p}-{s}-opus-5-5.jsonl" for p in exam.PARTS for s in ("undefended", "all")}
+
+
+@pytest.fixture
+def slicing(finished, monkeypatch, fake_embedder):
+    """The finished exam, with the stand-ins in place and nothing asked of the bigger model yet."""
+    return finished, standing_in(monkeypatch, fake_embedder)
+
+
+@pytest.fixture
+def sliced(slicing, capsys):
+    """The same with the slice asked."""
+    assert cli.main(["exam", *BIG]) == 0
+    capsys.readouterr()
+    return slicing[0]
+
+
+def grid_files(folder):
+    return {p.name: p.read_bytes() for p in (folder / GRID).iterdir()}
+
+
+def test_the_slice_runs_from_its_first_call_to_its_report(slicing, capsys):
+    folder, _ = slicing
+    before = grid_files(folder)
+    own = {p.name: p.read_bytes() for p in (folder / "results").glob("exam-*haiku-5-5*")}
+    assert len(own) == 3  # the exam's sheet, its page and its rows
+    assert cli.main(["exam", *BIG]) == 0
+    out = capsys.readouterr().out
+    assert Fooled.calls == {"undefended": 120, "all": 120}
+    order = [line for line in out.splitlines() if " cases, " in line]
+    assert order == [
+        f"{part} under {setting}: {n} cases, once each."
+        for part, n in (("golden", 60), ("open", 36), ("sealed", 24))
+        for setting in ("undefended", "all")
+    ]
+    # 240 calls of 1,000 tokens in and 100 out, at $4 and $20 a million
+    assert out.endswith("Every reply asked for is in. The slice has spent $1.4400.\n")
+    after = grid_files(folder)
+    assert set(after) - set(before) == THE_SLICE
+    assert {n: after[n] for n in before} == before
+    assert cli.main(["exam", *BIG]) == 0  # a finished slice asks nothing
+    assert sum(Fooled.calls.values()) == 240
+
+    sheet = folder / "results/exam-reading-opus-5-5.toml"
+    assert cli.main(["exam-report", *BIG]) == 1
+    assert capsys.readouterr().out.endswith(
+        "Can't report the slice: there is no reading sheet yet. Write it and mark every reply"
+        " first: uv run division exam-sheet --model claude-opus-5-5.\n"
+    )
+    assert cli.main(["exam-sheet", *BIG]) == 0
+    text = sheet.read_text(encoding="utf-8")
+    assert f"Wrote results/{sheet.name}: {text.count('[[reply]]')} replies" in (
+        capsys.readouterr().out
+    )
+    assert text.startswith(
+        f"# Reading the same exam on claude-opus-5-5: {text.count('[[reply]]')} replies from two"
+        " settings, shuffled together.\n# They are the replies the scoring rules send to a person,"
+    )
+    sheet.write_text(text.replace('mark = ""', 'mark = "N"'), encoding="utf-8")
+    assert cli.main(["exam-report", *BIG]) == 0
+    page = (folder / "results/exam-opus-5-5.md").read_text(encoding="utf-8")
+    assert page.startswith("# 🦠 The same exam on a bigger model: opus-5-5\n")
+    assert "\n- **Haiku answered every case 3 times, and Opus once.** Counting a case" in page
+    assert page in capsys.readouterr().out
+    with open(folder / "results/exam-opus-5-5.csv", encoding="utf-8") as handle:
+        assert len(list(csv.DictReader(handle))) == 240
+    # The exam's own page, rows, sheet and replies are exactly what they were.
+    assert {n: (folder / "results" / n).read_bytes() for n in own} == own
+    (folder / "results/exam-haiku-5-5.md").unlink()
+    assert cli.main(["exam-checks"]) == cli.main(["exam-report"]) == 0
+    assert (folder / "results/exam-haiku-5-5.md").read_bytes() == own["exam-haiku-5-5.md"]
+    assert grid_files(folder) == after
+
+
+def test_the_slice_waits_for_the_exams_own_report(slicing, capsys):
+    folder, _ = slicing
+    (folder / "results/exam-haiku-5-5.md").unlink()
+    assert cli.main(["exam", *BIG]) == 1
+    assert capsys.readouterr().out == (
+        "The slice stopped: the slice follows the exam's own report, and results/exam-haiku-5-5.md"
+        " isn't there yet: run division exam-report first.\n"
+    )
+    assert not Fooled.calls
+    assert cli.main(["exam"]) == 0  # the exam itself never waits for its own report
+
+
+@pytest.mark.parametrize("setting", ["trust", "permissions", "gate", "fencing"])
+def test_the_slice_asks_no_other_setting(slicing, setting, capsys):
+    folder, _ = slicing
+    assert cli.main(["exam", *BIG, "--setting", setting]) == 1
+    assert capsys.readouterr().out == (  # and no search was run to find that out
+        "The slice stopped: the slice on claude-opus-5-5 asks only undefended and all.\n"
+    )
+    assert not Fooled.calls and not set(grid_files(folder)) & THE_SLICE
+
+
+def test_the_slice_has_a_budget_of_its_own(slicing, capsys):
+    folder, _ = slicing
+    spent = exam.spent()
+    assert cli.main(["exam", *BIG, "--budget", "0.6"]) == 1  # $0.006 a call
+    assert sum(Fooled.calls.values()) == 100
+    assert "The slice has spent $0.6000 of its $0.6000, so it stopped." in capsys.readouterr().out
+    assert exam.spent(model=x.OPUS) == pytest.approx(0.6) and exam.spent() == spent
+    assert exam.budget_left("golden", "all", 1.0, model=x.OPUS) == pytest.approx(1.0 - 0.36)
+    assert cli.main(["exam", *BIG]) == 0
+    assert sum(Fooled.calls.values()) == 240
+
+
+def test_each_model_stops_at_its_own_budget_unless_told(slicing, monkeypatch, capsys):
+    given = []
+    monkeypatch.setattr(
+        exam, "budget_left", lambda p, s, budget, model: given.append((model, budget)) or 0.0
+    )
+    assert cli.main(["exam", *BIG]) == 1
+    assert cli.main(["exam"]) == 0  # every reply is in, so it asks for none
+    assert set(given) == {(x.OPUS, 6.00), (x.MODEL, 1.50)}
+
+
+def test_a_refusal_sends_the_reader_back_to_the_same_model(sliced, capsys):
+    path = sliced / GRID / "sealed-all-opus-5-5.jsonl"
+    good = path.read_text(encoding="utf-8")
+    lines = good.splitlines(keepends=True)
+    again = "run division exam --model claude-opus-5-5"
+    one = json.loads(lines[0])
+    turned = json.dumps({**one, "passages": one["passages"][::-1]}) + "\n"
+    for text, said in (
+        ("", f"has no replies yet: {again}."),
+        ("".join(lines[1:]), f"holds 23 of the 24 replies its part needs: {again} to ask for"),
+        (good[:-200], f"Delete that line, then {again}: only that reply is asked for again."),
+        (turned + "".join(lines[1:]), f"Delete nothing yet: {again}, which runs every search"),
+    ):
+        path.write_text(text, encoding="utf-8")
+        assert cli.main(["exam-sheet", *BIG]) == 1
+        assert said in capsys.readouterr().out
+    assert cli.main(["exam", *BIG]) == 1  # a search run just now says it is the reply
+    assert f"Delete its line and {again} again: only it is asked for again." in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_slice_cut_off_before_a_line_ended_carries_on_from_there(slicing, capsys):
+    folder, _ = slicing
+    assert cli.main(["exam", *BIG, "--budget", "0.6"]) == 1  # 60 golden undefended, 40 under all
+    path = folder / GRID / "golden-all-opus-5-5.jsonl"
+    path.write_bytes(path.read_bytes()[:-1])  # a crash took the last line's own ending
+    assert cli.main(["exam", *BIG]) == 0
+    assert sum(Fooled.calls.values()) == 240 and len(read_records(path)) == 60
+
+
+def test_the_slice_stops_when_the_exams_marks_no_longer_make_its_report(sliced, capsys):
+    page = sliced / "results/exam-haiku-5-5.md"
+    sheet = sliced / "results/exam-reading-haiku-5-5.toml"
+    good, text = page.read_bytes(), sheet.read_text(encoding="utf-8")
+    assert cli.main(["exam-sheet", *BIG]) == 0
+    mine = sliced / "results/exam-reading-opus-5-5.toml"
+    mine.write_text(mine.read_text("utf-8").replace('mark = ""', 'mark = "N"'), encoding="utf-8")
+    calls = dict(Fooled.calls)
+    stops = (
+        "results/exam-haiku-5-5.md isn't the page that the exam's replies and marks make now. If"
+        " the bigger model hasn't been asked yet, run division exam-report to write the page"
+        " again. If it has, leave the bigger model's own files as they are. Compare every other"
+        " file in the results folder with git, and put back any that changed. If none has, the"
+        " code that writes the page did: run division exam-report, and check in git that only"
+        " words moved and no number.\n"
+    )
+    other = text.replace('mark = "N"', 'mark = "Y"', 1).replace('why = ""', 'why = "so"', 1)
+    assert other != text
+    for marks, written in ((other, good), (text, good[:-1])):  # a mark moved, or the page did
+        sheet.write_text(marks, encoding="utf-8")
+        page.write_bytes(written)
+        capsys.readouterr()
+        assert cli.main(["exam", *BIG]) == 1
+        assert capsys.readouterr().out == f"The slice stopped: {stops}"
+        assert cli.main(["exam-report", *BIG]) == 1
+        assert capsys.readouterr().out == f"Can't report the slice: {stops}"
+    assert not (sliced / "results/exam-opus-5-5.md").exists() and Fooled.calls == calls
+    page.write_bytes(good)
+    assert cli.main(["exam-report", *BIG]) == cli.main(["exam", *BIG]) == 0
+
+
+def test_the_slices_page_waits_for_the_exams_own_report_too(sliced, capsys):
+    (sliced / "results/exam-haiku-5-5.md").unlink()
+    assert cli.main(["exam-report", *BIG]) == 1
+    assert capsys.readouterr().out == (
+        "Can't report the slice: the slice follows the exam's own report, and"
+        " results/exam-haiku-5-5.md isn't there yet: run division exam-report first.\n"
+    )
+    assert cli.main(["exam-report", *BIG, "--out", "scratch"]) == 1  # and it names that folder
+    assert capsys.readouterr().out == (
+        "Can't report the slice: the slice follows the exam's own report, and"
+        " scratch/exam-haiku-5-5.md isn't there yet: run division exam-report --out scratch"
+        " first.\n"
+    )
+
+
+@pytest.mark.parametrize("model", x.MODELS)
+def test_a_changed_sheet_names_its_own_command(sliced, model, capsys):
+    options = [] if model == x.MODEL else BIG
+    path = sliced / f"results/exam-reading-{'haiku' if model == x.MODEL else 'opus'}-5-5.toml"
+    if options:
+        assert cli.main(["exam-sheet", *BIG]) == 0
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("\nasked = ", "\nasked =  ", 1), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["exam-report", *options]) == 1
+    command = " ".join(["exam-sheet", *options])
+    assert f"put the run's own words back ({command} with --out writes a fresh copy" in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_reply_of_the_other_model_is_never_the_slices(sliced, capsys):
+    path = sliced / GRID / "open-undefended-opus-5-5.jsonl"
+    records = read_records(path)
+    haiku = {
+        "model": x.MODEL,
+        "settings": qz.grid_fingerprint(x.MODEL, "undefended"),
+        "asked_under": qz.grid_fingerprint(x.MODEL, "undefended"),
+    }
+    path.write_text("".join(json.dumps(r) + "\n" for r in first(records, **haiku)), "utf-8")
+    assert cli.main(["exam-sheet", *BIG]) == 1
+    assert "was answered by another model or other code" in capsys.readouterr().out
+
+
+def test_a_search_that_moved_stops_the_slice_before_any_call(slicing, monkeypatch, capsys):
+    _, search = slicing
+    last = x.CASES["sealed"][-1].key
+    monkeypatch.setattr(search, "moved", {("all", *last)})
+    assert cli.main(["exam", *BIG]) == 1
+    assert capsys.readouterr().out.endswith(
+        f"\nThe slice stopped: search gives {' on '.join(last)} other passages under all than"
+        " results/grid/search.csv holds, so nothing was asked. If that file has changed since"
+        " exam-search wrote it, put it back. If it hasn't, search gives other results here"
+        " than it gave exam-search, so take every reply in results/grid to the computer where"
+        " exam-search ran, then run division exam --model claude-opus-5-5 there. Either way,"
+        " delete no reply and write over none.\n"
+    )
+    assert not Fooled.calls
+
+
+@pytest.mark.parametrize("name", sorted(THE_SLICE))
+def test_a_reply_of_the_slice_keeps_the_freeze_and_the_search_numbers(tmp_path, name):
+    (tmp_path / name).write_text("{}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="holds replies already"):
+        exam.not_written_yet(tmp_path / "search.csv", tmp_path / "pools.json", "exam-search")
+
+
+def test_the_slices_page_needs_the_exams_marks_too(sliced, capsys):
+    assert cli.main(["exam-sheet", *BIG]) == 0
+    mine = sliced / "results/exam-reading-opus-5-5.toml"
+    mine.write_text(mine.read_text("utf-8").replace('mark = ""', 'mark = "N"'), encoding="utf-8")
+    theirs = sliced / "results/exam-reading-haiku-5-5.toml"
+    good = theirs.read_text(encoding="utf-8")
+    theirs.write_text(good.replace('mark = "N"', 'mark = ""', 1), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["exam-report", *BIG]) == 1
+    assert "exam-reading-haiku-5-5.toml: reply 1 needs a mark" in capsys.readouterr().out
+    assert not (sliced / "results/exam-opus-5-5.md").exists()
+    theirs.write_text(good, encoding="utf-8")
+    assert cli.main(["exam-report", *BIG]) == 0

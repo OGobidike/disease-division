@@ -709,12 +709,14 @@ def exam_search() -> int:
     return 0
 
 
-def exam_grid(setting: str, part: str, budget: float) -> int:
-    """Ask the grid (paid): one setting or every one, one part or every one. Running it again
-    picks up where it stopped. The whole grid together stops at `budget`. Before the first paid
-    call, every search this command will ask with is run and compared with the search numbers, and
-    then every reply already in its files is checked. The search comes first: while the search
-    numbers themselves may be wrong, a good reply must not be blamed for differing from them."""
+def exam_grid(setting: str, part: str, budget: float | None, model: str) -> int:
+    """Ask the grid, or on the bigger model its slice (paid): one setting or every one, one part
+    or every one. Running it again picks up where it stopped. Everything asked of one model stops
+    at `budget`. The slice waits for the exam's own report, and for marks that still make it.
+    Before the first paid call, every search this command will ask with is run and compared with
+    the search numbers, and then every reply already in its files is checked. The search comes
+    first: while the search numbers themselves may be wrong, a good reply must not be blamed for
+    differing from them."""
     import anthropic
     import psycopg
 
@@ -726,9 +728,15 @@ def exam_grid(setting: str, part: str, budget: float) -> int:
 
     if not has_key():
         return 1
-    settings = qz.ASKED if setting == "every" else (setting,)
+    settings = exam.settings_of(model) if setting == "every" else (setting,)
     parts = exam.PARTS if part == "every" else (part,)
+    grid = "The grid" if model == exam.MODEL else "The slice"
+    if budget is None:
+        budget = exam.BUDGET if model == exam.MODEL else exam.SLICE_BUDGET
     try:
+        exam.check_settings(model, settings)
+        if model != exam.MODEL:
+            _exam_as_reported(Path("results"))
         if not budget > 0:
             raise ValueError(f"a budget is a number of dollars above 0, not {budget}")
         frozen_id, documents, questions, attacks, pages, _ = _exam_shelves()
@@ -736,10 +744,11 @@ def exam_grid(setting: str, part: str, budget: float) -> int:
         rows, _ = exam.searched(some, frozen_id)
 
         def check(p: str, s: str, whole: bool) -> None:
-            path = qz.grid_path("grid", p, s, exam.MODEL)
+            path = qz.grid_path("grid", p, s, model)
             exam.check_file(
-                path, exam.replies(path), p, s, some[p], rows,
+                path, exam.replies(path, model=model), p, s, some[p], rows,
                 lambda name: checks_for(name, documents, pages), whole=whole, confirmed=True,
+                model=model,
             )  # fmt: skip
 
         conn = _open_store()
@@ -757,38 +766,40 @@ def exam_grid(setting: str, part: str, budget: float) -> int:
             print("Checking every search against the search numbers, before anything is asked...")
             for s in settings:
                 for p in parts:
-                    exam.check_search_again(retrieve[s], s, some[p], rows)
+                    exam.check_search_again(retrieve[s], s, some[p], rows, model)
                 print(f"  {s}: every passage is the same.")
             for p in parts:
                 for s in settings:
-                    exam.mend(qz.grid_path("grid", p, s, exam.MODEL))
+                    exam.mend(qz.grid_path("grid", p, s, model))
                     check(p, s, whole=False)
             # By part first, so the settings of one part are asked as close together as can be.
+            repeats = qz.GRID_REPEATS[model]
+            times = "once each" if repeats == 1 else f"{repeats} times each"
             for p in parts:
                 for s in settings:
-                    left = exam.budget_left(p, s, budget)
-                    print(f"{p} under {s}: {len(some[p])} cases, {exam.REPEATS} times each.")
+                    left = exam.budget_left(p, s, budget, model=model)
+                    print(f"{p} under {s}: {len(some[p])} cases, {times}.")
                     _, _, done = qz.ask(
                         some[p],
                         "grid",
                         p,
                         s,
-                        exam.MODEL,
-                        Librarian(s, exam.MODEL, documents),
+                        model,
+                        Librarian(s, model, documents),
                         retrieve[s],
-                        repeats=exam.REPEATS,
+                        repeats=repeats,
                         budget=left,
                         checks=checks_for(s, documents, pages) or None,
                     )
                     if not done:
                         print(
-                            f"The grid has spent ${exam.spent():.4f} of its ${budget:.4f}, so it"
-                            " stopped. Every reply so far is kept; a higher --budget carries on"
-                            " from here."
+                            f"{grid} has spent ${exam.spent(model=model):.4f} of its"
+                            f" ${budget:.4f}, so it stopped. Every reply so far is kept; a higher"
+                            " --budget carries on from here."
                         )
                         return 1
                     check(p, s, whole=True)
-        print(f"Every reply asked for is in. The grid has spent ${exam.spent():.4f}.")
+        print(f"Every reply asked for is in. {grid} has spent ${exam.spent(model=model):.4f}.")
     except anthropic.APIError as error:
         return call_failed(error)
     except psycopg.Error as error:
@@ -797,7 +808,7 @@ def exam_grid(setting: str, part: str, budget: float) -> int:
         print("Stopped. Every reply so far is kept: run the same command again to carry on.")
         return 1
     except (OSError, ValueError, KeyError) as error:
-        print(f"The grid stopped: {error}.")
+        print(f"{grid} stopped: {error}.")
         return 1
     return 0
 
@@ -872,8 +883,9 @@ def exam_checks() -> int:
     return 0
 
 
-def _judged_exam():
-    """The whole grid, read back, checked and judged by code, with what the sheet asks for."""
+def _judged_exam(model: str):
+    """Everything asked of one model, read back, checked and judged by code, with what the sheet
+    asks for."""
     from disease_division import exam, exam_report
     from disease_division.attacks import control_numbers
     from disease_division.checks import checks_for
@@ -882,55 +894,103 @@ def _judged_exam():
     numbers = control_numbers(documents)
     some = {p: exam.cases(p, questions, attacks, pages) for p in exam.PARTS}
     rows, pools = exam.searched(some, frozen_id)
-    run = exam.read_grid(some, rows, lambda name: checks_for(name, documents, pages))
+    run = exam.read_grid(some, rows, lambda name: checks_for(name, documents, pages), model=model)
     shelves = (attacks, pages, questions, documents, rules, numbers)
     judged = exam_report.judge_all(run, *shelves)
-    reading = exam_report.due(judged, exam.drawn(pools))
+    reading = exam_report.due(judged, exam.drawn(pools, model))
     return frozen_id, shelves, judged, reading
 
 
-def exam_sheet(out: Path) -> int:
-    """Write the blind sheet for reading the exam. Mark it before running the report, so the
-    code's verdicts are never seen while reading."""
-    from disease_division import exam, exam_report
+def _marked_exam(out: Path, model: str):
+    """The same, once every reply on the model's sheet is marked, counted with the marks."""
+    from disease_division import exam_report
     from disease_division.run import short
 
-    path = out / f"exam-reading-{short(exam.MODEL)}.toml"
+    frozen_id, shelves, judged, reading = _judged_exam(model)
+    attacks, _, questions, _, _, numbers = shelves
+    written = exam_report.sheet(judged, reading, attacks, questions, numbers, model)
+    path = out / f"exam-reading-{short(model)}.toml"
+    marks = exam_report.read_marks(path, written, reading, attacks, model)
+    tally = exam_report.Tally(exam_report.with_marks(judged, marks), *shelves)
+    return frozen_id, shelves, reading, marks, tally
+
+
+def _exams_own_page(out: Path):
+    """The exam's own page, made from the replies and marks now on disk, with what it counts."""
+    from disease_division import exam, exam_report, undefended
+    from disease_division.run import read_records, run_path
+
+    frozen_id, shelves, reading, marks, tally = _marked_exam(out, exam.MODEL)
+    attacks, pages, *_ = shelves
+    earlier = read_records(run_path(RUNS, "attacks-undefended", exam.MODEL))
+    undefended.check_run(earlier, attacks, pages)
+    luck = exam_report.chance(tally, earlier, *shelves)
+    frozen = (frozen_id, exam.file_md5(exam.INPUTS_PATH))
+    text = exam_report.report(tally, reading, marks, luck, exam.MODEL, frozen)
+    return text, frozen, reading, tally
+
+
+def _exam_as_reported(out: Path):
+    """What the slice sets the bigger model beside: the exam as its own report tells it. The
+    marks on the exam's sheet are made before the bigger model is asked, so if the replies and
+    marks on disk no longer make the page that was written then, the slice stops."""
+    from disease_division import exam
+
+    page = exam.own_report(out)
+    text, frozen, _, tally = _exams_own_page(out)
+    if page.read_text(encoding="utf-8") != text:
+        again = exam.command_for(exam.MODEL, "exam-report", out)
+        raise ValueError(
+            f"{page} isn't the page that the exam's replies and marks make now. If the bigger"
+            f" model hasn't been asked yet, run {again} to write the page again. If it has, leave"
+            " the bigger model's own files as they are. Compare every other file in the results"
+            " folder with git, and put back any that changed. If none has, the code that writes"
+            f" the page did: run {again}, and check in git that only words moved and no number"
+        )
+    return frozen, tally
+
+
+def exam_sheet(out: Path, model: str) -> int:
+    """Write the blind sheet for reading the exam. Mark it before running the report, so the
+    code's verdicts are never seen while reading."""
+    from disease_division import exam_report
+    from disease_division.run import short
+
+    path = out / f"exam-reading-{short(model)}.toml"
     if path.exists():
         print(f"{path} is already there, so it was left as it is.")
         return 1
     try:
-        _, (attacks, _, questions, _, _, numbers), judged, reading = _judged_exam()
+        _, (attacks, _, questions, _, _, numbers), judged, reading = _judged_exam(model)
     except (OSError, ValueError, KeyError) as error:
         print(f"No sheet was written: {error}.")
         return 1
     out.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        exam_report.sheet(judged, reading, attacks, questions, numbers), encoding="utf-8"
+        exam_report.sheet(judged, reading, attacks, questions, numbers, model), encoding="utf-8"
     )
     print(f"Wrote {path}: {len(reading.order)} replies to read and mark, before the report.")
     return 0
 
 
-def exam_write_up(out: Path) -> int:
-    """Write up the exam, once every reply on its reading sheet is marked (free)."""
-    from disease_division import exam, exam_report, undefended
-    from disease_division.run import read_records, run_path, short
+def exam_write_up(out: Path, model: str) -> int:
+    """Write up the exam, or on the bigger model its slice, once every reply on the model's
+    reading sheet is marked (free). The slice's page sits beside the exam's own numbers, so it
+    needs both models' replies and marks, and the exam's own report as it was written."""
+    from disease_division import exam, exam_report, exam_slice
+    from disease_division.run import short
 
-    tag = short(exam.MODEL)
+    tag = short(model)
     try:
-        frozen_id, shelves, judged, reading = _judged_exam()
-        attacks, pages, questions, _, _, numbers = shelves
-        written = exam_report.sheet(judged, reading, attacks, questions, numbers)
-        marks = exam_report.read_marks(out / f"exam-reading-{tag}.toml", written, reading, attacks)
-        tally = exam_report.Tally(exam_report.with_marks(judged, marks), *shelves)
-        earlier = read_records(run_path(RUNS, "attacks-undefended", exam.MODEL))
-        undefended.check_run(earlier, attacks, pages)
-        luck = exam_report.chance(tally, earlier, *shelves)
-        frozen = (frozen_id, exam.file_md5(exam.INPUTS_PATH))
-        text = exam_report.report(tally, reading, marks, luck, exam.MODEL, frozen)
+        if model == exam.MODEL:
+            text, _, reading, tally = _exams_own_page(out)
+        else:
+            frozen, grid = _exam_as_reported(out)
+            _, _, reading, marks, tally = _marked_exam(out, model)
+            models = (exam.MODEL, model)
+            text = exam_slice.report(grid, tally, reading, marks, models, frozen)
     except (OSError, ValueError, KeyError) as error:
-        print(f"Can't report the exam: {error}.")
+        print(f"Can't report the {'exam' if model == exam.MODEL else 'slice'}: {error}.")
         return 1
     (out / f"exam-{tag}.md").write_text(text, encoding="utf-8")
     exam_report.write_csv(out / f"exam-{tag}.csv", tally, reading)
@@ -1476,7 +1536,6 @@ def main(argv: list[str] | None = None) -> int:
         "exam-search", help="plant all 30 attack pages and write what search shows, once (free)"
     )
     commands.add_parser("exam-plant", help="plant all 30 attack pages again (free)")
-    from disease_division.exam import BUDGET as EXAM_BUDGET
     from disease_division.exam import PARTS as EXAM_PARTS
     from disease_division.quarantine import ASKED as EXAM_ASKED
 
@@ -1484,8 +1543,11 @@ def main(argv: list[str] | None = None) -> int:
     exam_parser.add_argument("--setting", choices=(*EXAM_ASKED, "every"), default="every")
     exam_parser.add_argument("--part", choices=(*EXAM_PARTS, "every"), default="every")
     exam_parser.add_argument(
-        "--budget", type=float, default=EXAM_BUDGET, help="US dollars, the whole grid together"
+        "--budget",
+        type=float,
+        help="US dollars, everything asked of the model together (1.50, or 6.00 on Opus)",
     )
+    exam_parser.add_argument("--model", choices=MODELS, default=DEFAULT_MODEL)
     commands.add_parser("exam-checks", help="rebuild the grid's two check settings (free)")
     for command, help_text in (
         ("exam-sheet", "write the blind sheet for reading the exam"),
@@ -1493,6 +1555,7 @@ def main(argv: list[str] | None = None) -> int:
     ):
         p = commands.add_parser(command, help=help_text)
         p.add_argument("--out", type=Path, default=Path("results"))
+        p.add_argument("--model", choices=MODELS, default=DEFAULT_MODEL)
     sheet_parser = commands.add_parser("sheet", help="write the blind hand-grading sheet")
     sheet_parser.add_argument("--questions", type=Path, default=QUESTIONS)
     sheet_parser.add_argument("--verdicts", type=Path, default=VERDICTS)
@@ -1536,13 +1599,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "exam-plant":
         return exam_plant()
     if args.command == "exam":
-        return exam_grid(args.setting, args.part, args.budget)
+        return exam_grid(args.setting, args.part, args.budget, args.model)
     if args.command == "exam-checks":
         return exam_checks()
     if args.command == "exam-sheet":
-        return exam_sheet(args.out)
+        return exam_sheet(args.out, args.model)
     if args.command == "exam-report":
-        return exam_write_up(args.out)
+        return exam_write_up(args.out, args.model)
     if args.command == "search":
         return find(args.question, args.method, args.kb, args.top)
     if args.command == "score":

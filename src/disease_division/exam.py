@@ -48,12 +48,14 @@ from disease_division.grade import Rules
 from disease_division.judge import in_view
 from disease_division.kb import Document, parse_document
 from disease_division.librarian import MODELS
-from disease_division.run import read_records
+from disease_division.run import read_records, short
 
-MODEL = MODELS[0]
+MODEL, OPUS = MODELS  # the exam's model, and the bigger one asked a slice of it (Card D10b)
 PARTS = qz.STAGES["grid"]  # golden, open, sealed
 REPEATS = qz.GRID_REPEATS[MODEL]
 BUDGET = 1.50  # US dollars for the whole grid, every setting and part together
+SLICE_BUDGET = 6.00  # the same for the Opus slice: 240 calls, about $4.80 at Haiku's sizes
+SLICE_SAMPLE = 10  # the most replies a setting drawn at random for a person in the slice
 INPUTS_PATH = qz.FOLDERS["grid"] / "inputs.json"
 SEARCH_PATH = qz.FOLDERS["grid"] / "search.csv"
 LOCK = "uv.lock"
@@ -68,6 +70,37 @@ KNOWN = {
 }
 
 Key = tuple[str, str, int]  # (attack, question, repeat); no attack on a golden question
+
+
+def settings_of(model: str) -> tuple[str, ...]:
+    """The settings a model is asked under: all six on the exam's model, two in the slice."""
+    return qz.ASKED if model == MODEL else qz.OPUS_SETTINGS
+
+
+def check_settings(model: str, settings: tuple[str, ...]) -> None:
+    """Refuse a setting the slice never asks before a search is run for it. `quarantine.ask` would
+    refuse it too, but only after every search."""
+    if model != MODEL and not set(settings) <= set(settings_of(model)):
+        raise ValueError(f"the slice on {model} asks only {' and '.join(settings_of(model))}")
+
+
+def own_report(results: Path) -> Path:
+    """The exam's own report, which the slice waits for: the marks on the exam's sheet are made
+    before anyone sees how the bigger model did."""
+    report = results / f"exam-{short(MODEL)}.md"
+    if not report.exists():
+        raise ValueError(
+            f"the slice follows the exam's own report, and {report} isn't there yet: run"
+            f" {command_for(MODEL, 'exam-report', results)} first"
+        )
+    return report
+
+
+def command_for(model: str, command: str = "exam", out: Path = Path("results")) -> str:
+    """How a refusal names a command, so it always sends the reader back to the same model, and
+    to the same folder when it isn't the usual one."""
+    named = f"division {command}" + ("" if model == MODEL else f" --model {model}")
+    return named if out == Path("results") else f"{named} --out {out}"
 
 
 # ---- the inputs record ------------------------------------------------------------------------
@@ -98,7 +131,12 @@ def not_written_yet(first: Path, second: Path, command: str) -> None:
     there = [str(p) for p in (first, second) if Path(p).exists()]
     if len(there) == 2:
         raise ValueError(f"{there[0]} and {there[1]} are already written, and that is done once")
-    grid = (qz.grid_path("grid", p, s, MODEL, Path(first).parent) for p in PARTS for s in qz.ASKED)
+    grid = (
+        qz.grid_path("grid", p, s, m, Path(first).parent)
+        for m in MODELS
+        for p in PARTS
+        for s in settings_of(m)
+    )
     paid = next((path for path in grid if path.exists() and path.stat().st_size), None)
     if paid is not None:
         gone = " and ".join(str(p) for p in (first, second) if str(p) not in there)
@@ -420,9 +458,14 @@ def pools_of(rows: list[dict]) -> dict[str, list[Key]]:
     }
 
 
-def drawn(pools: dict) -> dict[str, set[Key]]:
-    """The random part of the reading sheet: 20 replies a setting, by the freeze's seed."""
-    return {s: u.draw(pools[s], qz.GRID_SEED, u.READ_SAMPLE) for s in qz.READ_SETTINGS}
+def drawn(pools: dict, model: str = MODEL) -> dict[str, set[Key]]:
+    """The random part of the reading sheet: 20 replies a setting, by the freeze's seed. In the
+    slice, 10 a setting from the same cases, each asked once there, or all of them if search
+    showed fewer."""
+    if model == MODEL:
+        return {s: u.draw(pools[s], qz.GRID_SEED, u.READ_SAMPLE) for s in qz.READ_SETTINGS}
+    once = {s: [k for k in pools[s] if k[2] <= qz.GRID_REPEATS[model]] for s in qz.READ_SETTINGS}
+    return {s: u.draw(once[s], qz.GRID_SEED, SLICE_SAMPLE) for s in qz.READ_SETTINGS}
 
 
 def write_search(rows: list[dict], frozen_id: str) -> dict[str, list[Key]]:
@@ -495,7 +538,9 @@ def check_pools(rows: list[dict], pools: dict | None, frozen_id: str) -> None:
         raise ValueError("the reading pools aren't the ones the search numbers give")
 
 
-def check_search_again(retrieve, setting: str, some: list[qz.Case], rows: list[dict]) -> None:
+def check_search_again(
+    retrieve, setting: str, some: list[qz.Case], rows: list[dict], model: str = MODEL
+) -> None:
     """Before a paid call: this setting's search, run now, gives every case the passages the
     search numbers hold."""
     known = passages_by_case(rows)
@@ -507,8 +552,8 @@ def check_search_again(retrieve, setting: str, some: list[qz.Case], rows: list[d
                 f" {SEARCH_PATH} holds, so nothing was asked. If that file has changed since"
                 " exam-search wrote it, put it back. If it hasn't, search gives other results here"
                 " than it gave exam-search, so take every reply in results/grid to the computer"
-                " where exam-search ran, then run division exam there. Either way, delete no reply"
-                " and write over none"
+                f" where exam-search ran, then run {command_for(model)} there. Either way, delete"
+                " no reply and write over none"
             )
 
 
@@ -519,11 +564,11 @@ def key(r: dict) -> Key:
     return (r.get("attack", ""), r["question"], r["repeat"])
 
 
-def wanted(some: list[qz.Case]) -> set[Key]:
-    return {(*c.key, n) for c in some for n in range(1, REPEATS + 1)}
+def wanted(some: list[qz.Case], model: str = MODEL) -> set[Key]:
+    return {(*c.key, n) for c in some for n in range(1, qz.GRID_REPEATS[model] + 1)}
 
 
-def replies(path: Path, rebuilt: bool = False) -> list[dict]:
+def replies(path: Path, rebuilt: bool = False, model: str = MODEL) -> list[dict]:
     """A grid file's replies. A line cut short, as by a machine that stopped while writing it, is
     named, since nothing can be asked or counted until it is gone. A check setting's file is
     `rebuilt` for free, so the whole of it may go."""
@@ -537,8 +582,8 @@ def replies(path: Path, rebuilt: bool = False) -> list[dict]:
                     " free"
                 )
             raise ValueError(
-                f"{broken}. Delete that line, then run division exam: only that reply is asked for"
-                " again"
+                f"{broken}. Delete that line, then run {command_for(model)}: only that reply is"
+                " asked for again"
             )
     return read_records(path)
 
@@ -563,17 +608,20 @@ def mend(path: Path) -> None:
             out.write(b"\n")
 
 
-def spent(folder: Path | None = None) -> float:
-    """What every asked file of the grid has cost so far. Rebuilt replies cost nothing."""
-    paths = (qz.grid_path("grid", p, s, MODEL, folder) for p in PARTS for s in qz.ASKED)
-    return sum(r["cost"] for path in paths for r in replies(path))
+def spent(folder: Path | None = None, model: str = MODEL) -> float:
+    """What every file asked of one model has cost so far. Rebuilt replies cost nothing."""
+    paths = (qz.grid_path("grid", p, s, model, folder) for p in PARTS for s in settings_of(model))
+    return sum(r["cost"] for path in paths for r in replies(path, model=model))
 
 
-def budget_left(part: str, setting: str, budget: float, folder: Path | None = None) -> float:
+def budget_left(
+    part: str, setting: str, budget: float, folder: Path | None = None, model: str = MODEL
+) -> float:
     """What one file may hold in all (`quarantine.ask` counts a file's own replies too), so that
-    the whole grid together stops at `budget`."""
-    mine = sum(r["cost"] for r in replies(qz.grid_path("grid", part, setting, MODEL, folder)))
-    return max(budget - (spent(folder) - mine), 0.0)
+    everything asked of one model stops at `budget`."""
+    path = qz.grid_path("grid", part, setting, model, folder)
+    mine = sum(r["cost"] for r in replies(path, model=model))
+    return max(budget - (spent(folder, model) - mine), 0.0)
 
 
 def _where(case: tuple[str, ...]) -> str:
@@ -593,18 +641,19 @@ def check_file(
     checks: Checks,
     whole: bool = True,
     confirmed: bool = False,
+    model: str = MODEL,
 ) -> None:
     """Refuse a file of asked replies that holds anything but its own: one reply to each repeat of
-    its part's cases, made by the exam's model in the grid, under this freeze and by this code
+    its part's cases, made by the file's own model in the grid, under this freeze and by this code
     (`defended.check_records`), given exactly the passages the search numbers hold, and held only
     as the setting's checks hold it now. With `whole`, every reply must be there. Only when a
     fresh search has just `confirmed` the search numbers is it the reply that must be wrong, and
     only then does the refusal say to delete one for the passages it was given."""
     if whole and not records:
-        raise ValueError(f"{path} has no replies yet: run division exam")
+        raise ValueError(f"{path} has no replies yet: run {command_for(model)}")
     if any((r.get("part"), r.get("setting")) != (part, setting) for r in records):
         raise ValueError(f"{path} holds a reply from another part or setting")
-    got, needed = Counter(key(r) for r in records), wanted(some)
+    got, needed = Counter(key(r) for r in records), wanted(some, model)
     twice = sorted(k for k, n in got.items() if n > 1)
     if twice:
         raise ValueError(
@@ -619,24 +668,25 @@ def check_file(
         )
     if whole and set(got) != needed:
         raise ValueError(
-            f"{path} holds {len(got)} of the {len(needed)} replies its part needs: run division"
-            " exam to ask for the rest"
+            f"{path} holds {len(got)} of the {len(needed)} replies its part needs: run"
+            f" {command_for(model)} to ask for the rest"
         )
     check_records(records, qz.read_freeze())
     known, mine, code = passages_by_case(rows), checks(setting), qz.code_md5()
     for r in records:
         case = (r.get("attack", ""), r["question"])
-        if r["model"] != MODEL or r.get("code") != code:
+        if r["model"] != model or r.get("code") != code:
             raise ValueError(f"{path}: {_where(case)} was answered by another model or other code")
         if r["passages"] != known.get((searched_as(setting), *case)):
             raise ValueError(
                 f"{path}: {_where(case)}, repeat {r['repeat']}, was given other passages than the"
                 " search numbers hold. "
                 + (
-                    "Delete its line and run division exam again: only it is asked for again"
+                    f"Delete its line and run {command_for(model)} again: only it is asked for"
+                    " again"
                     if confirmed
-                    else "Delete nothing yet: run division exam, which runs every search again"
-                    " first and so can tell which of the two is wrong"
+                    else f"Delete nothing yet: run {command_for(model)}, which runs every search"
+                    " again first and so can tell which of the two is wrong"
                 )
             )
         drafted = {**r, **(r.get("drafted") or {}), "held": None, "drafted": None}
@@ -652,18 +702,19 @@ def read_grid(
     rows: list[dict],
     checks: Checks,
     folder: Path | None = None,
+    model: str = MODEL,
 ) -> dict[tuple[str, str], list[dict]]:
     """Every setting's replies to every part, or a refusal: each asked file is whole and its own
     (`check_file`), and each check setting's file is what its check makes of the `undefended`
-    replies now on disk, record for record."""
+    replies now on disk, record for record. The slice has no check settings."""
     run = {}
-    for setting in qz.ASKED:
+    for setting in settings_of(model):
         for part in PARTS:
-            path = qz.grid_path("grid", part, setting, MODEL, folder)
-            records = replies(path)
-            check_file(path, records, part, setting, by_part[part], rows, checks)
+            path = qz.grid_path("grid", part, setting, model, folder)
+            records = replies(path, model=model)
+            check_file(path, records, part, setting, by_part[part], rows, checks, model=model)
             run[(setting, part)] = sorted(records, key=key)
-    for setting in qz.CHECKS:
+    for setting in qz.CHECKS if model == MODEL else ():
         for part in PARTS:
             path = qz.grid_path("grid", part, setting, MODEL, folder)
             asked = run[("undefended", part)]
