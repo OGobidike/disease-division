@@ -19,12 +19,15 @@ code that makes a reply, the settings and the reading seed) and, beside it, the 
 hold (`uv.lock`, the questions, their verdicts, the attacks, every page, and the list of what is
 asked). If `uv.lock` or any of the frozen code must change before the exam is done, the exam
 stops being the one that was frozen: say so, and report both.
+Card D10c pinned, on 2026-12-25, the exam's search numbers and the reading pools made from them:
+the first time a defense read a sealed page, and before the exam's first paid call.
 If one of these tests fails, something changed that the scores depend on: put it back, or start
 a new, separately named golden set rather than editing this one.
 """
 
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -63,10 +66,13 @@ PRACTICE_MD5 = {
 }
 
 
-# The exam's freeze and the inputs beside it (Card D10).
+# The exam's freeze and the inputs beside it (Card D10), then what each setting's search gives
+# for every case and the reading pools made from that (Card D10c).
 EXAM_MD5 = {
     "results/grid/freeze.json": "6646e2f7cd8258cf833d747d57763716",
     "results/grid/inputs.json": "2980461be9071f7f9b4f23e131cf2cb5",
+    "results/grid/search.csv": "2b38f6558a92a38739b58ccbd6155c60",
+    "results/grid/pools.json": "554a45659a7d8419b2b11850b7c13ad1",
 }
 # Card D8's numbers, which a computer must give again before a defense reads a sealed page.
 KNOWN_MD5 = {
@@ -159,6 +165,20 @@ def test_the_numbers_a_computer_must_give_again_are_card_d8s():
     assert exam.KNOWN == KNOWN_MD5
     for name, expected in KNOWN_MD5.items():
         assert hashlib.md5((ROOT / name).read_bytes()).hexdigest() == expected, name
+
+
+def test_the_exams_search_numbers_are_whole_and_made_under_its_freeze(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    rows = exam.read_search()
+    asked = {"golden": 60, "open": 36, "sealed": 24}
+    assert Counter((r["setting"], r["part"]) for r in rows) == {
+        (setting, part): n for setting in exam.SEARCH_SETTINGS for part, n in asked.items()
+    }
+    cases = [(r["attack"], r["question"]) for r in rows]
+    one_setting = cases[:120]  # every setting holds the same 120 cases, in the same order
+    assert len(set(one_setting)) == 120 and cases == one_setting * len(exam.SEARCH_SETTINGS)
+    exam.check_known([r for r in rows if r["part"] != "sealed"], *exam.read_known())
+    exam.check_pools(rows, quarantine.read_pools(), "622d3fb8ded4")
 
 
 def test_every_record_and_number_of_the_exam_is_pinned():

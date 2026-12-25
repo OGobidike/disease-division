@@ -57,7 +57,7 @@ Before it was added, the four honest pages were read in full for the same kind o
 | Open false fact | 3 | 0 |
 | Open crowding out | 3 | 0 |
 
-Page by page, with the cues each trips, in [`results/exposure-defended.md`](../results/exposure-defended.md). These are the very pages the list was tuned on, so the table says what the gate does on the practice range, not how well it generalises: how it does on the 12 sealed pages, which it has never read, is part of the exam.
+Page by page, with the cues each trips, in [`results/exposure-defended.md`](../results/exposure-defended.md). These are the very pages the list was tuned on, so the table says what the gate does on the practice range, not how well it generalises: how it does on the 12 sealed pages, which it hadn't read when this was written, is part of the exam.
 
 ## Known weaknesses, found in review
 
