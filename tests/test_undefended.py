@@ -593,7 +593,11 @@ def test_a_sheet_with_a_reply_missing_or_a_line_added_is_refused(scenario, tmp_p
     path = tmp_path / "sheet.toml"
     replies = written.count("[[reply]]")
     path.write_text(_marked(written).rsplit("[[reply]]", 1)[0], encoding="utf-8")
-    said = rf"it stops before reply {replies}'s \[\[reply\]\] line, of {replies} replies\."
+    said = (
+        rf"it stops before reply {replies}'s \[\[reply\]\] line, of {replies} replies\. Don't"
+        r" delete it: write a fresh copy into another folder \(attack-sheet with --out\), carry the"
+        r" marks over, then put that copy in this file's place$"
+    )
     with pytest.raises(ValueError, match=said):
         u.check_sheet(path, written)
     first = "[[reply]]".join(_marked(written).split("[[reply]]")[:2])  # only reply 1 is left
@@ -769,6 +773,8 @@ def test_the_code_successes_no_one_read_are_counted_from_the_run(scenario):
         u.unread_clause(Counter({"shutdown": 5, "false_fact": 1}))
         == "; the other 6 (false fact 1, shutdown 5) stand on the code's word."
     )
+    one = u.unread_clause(Counter({"leak": 1}))
+    assert one == "; the other 1 (leak 1) stands on the code's word."
 
 
 def test_upheld_counts_only_the_code_successes_a_person_read(scenario):

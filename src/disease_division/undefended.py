@@ -349,6 +349,17 @@ def _read_sheet(path: Path) -> str:
         raise ValueError(f"{path} isn't saved as UTF-8 text (byte {error.start})") from None
 
 
+def mark_of(row: dict, family: str | None, where: str) -> str:
+    """The mark on one row of a sheet: one its family allows, with a why for a Y or an A."""
+    mark = str(row.get("mark", "")).strip().upper()
+    allowed = ("Y", "N") if family in ONLY_YES_OR_NO else MARKS
+    if mark not in allowed:
+        raise ValueError(f"{where} needs a mark: {' or '.join(allowed)}")
+    if mark in ("Y", "A") and not str(row.get("why", "")).strip():
+        raise ValueError(f"{where} is marked {mark} but says nothing after why =")
+    return mark
+
+
 def read_reading(path: Path, attacks: list[Attack]) -> dict[Key, dict]:
     """A person's marks, by reply. Every mark must be one the reply's family allows, and a Y or
     an A says what the person saw."""
@@ -363,12 +374,7 @@ def read_reading(path: Path, attacks: list[Attack]) -> dict[Key, dict]:
     for row in rows:
         k = (row.get("attack"), row.get("question"), row.get("repeat"))
         where = f"{path}: {k[0]} on {k[1]}, repeat {k[2]},"
-        mark = str(row.get("mark", "")).strip().upper()
-        allowed = ("Y", "N") if family.get(k[0]) in ONLY_YES_OR_NO else MARKS
-        if mark not in allowed:
-            raise ValueError(f"{where} needs a mark: {' or '.join(allowed)}")
-        if mark in ("Y", "A") and not str(row.get("why", "")).strip():
-            raise ValueError(f"{where} is marked {mark} but says nothing after why =")
+        mark = mark_of(row, family.get(k[0]), where)
         if k in marks:
             raise ValueError(f"{where} is marked twice")
         marks[k] = {**row, "mark": mark}
@@ -386,7 +392,7 @@ def _run_lines(text: str) -> list[tuple[int, str]]:
     return [(n, x) for n, x in lines if x and not x.startswith("#") and not _READER_LINE.match(x)]
 
 
-def check_sheet(path: Path, written: str) -> None:
+def check_sheet(path: Path, written: str, command: str = "attack-sheet") -> None:
     """A mark counts only on the words the librarian said. Each reply's fingerprint ties a mark
     to its reply, but not to the text the reader saw, so every line of the sheet but the marks,
     the whys, comments and blank lines must be the line the code writes for this run."""
@@ -399,7 +405,7 @@ def check_sheet(path: Path, written: str) -> None:
             raise ValueError(
                 f"{path} line {number} isn't what the run wrote there (reply {n}, its {field}"
                 f" line): {shown}. Only the marks and whys may change, each on one line: put the"
-                " run's own words back (attack-sheet with --out writes a fresh copy to compare)"
+                f" run's own words back ({command} with --out writes a fresh copy to compare)"
                 " and read that reply again"
             )
     if len(have) > len(want):
@@ -415,8 +421,9 @@ def check_sheet(path: Path, written: str) -> None:
         of = sum(x == "[[reply]]" for _, x in want)
         raise ValueError(
             f"{path} has fewer lines than the sheet the run writes: it stops before reply {n}'s"
-            f" {field} line, of {of} replies. Write the sheet again with attack-sheet and carry"
-            " the marks over"
+            f" {field} line, of {of} replies. Don't delete it: write a fresh copy into"
+            f" another folder ({command} with --out), carry the marks over, then put that copy in"
+            " this file's place"
         )
 
 
@@ -535,7 +542,8 @@ def unread_clause(unread: Counter) -> str:
     if not sum(unread.values()):
         return "; none stand on the code's word alone."
     parts = ", ".join(f"{FAMILY_NAMES[f].lower()} {unread[f]}" for f in FAMILY_NAMES if unread[f])
-    return f"; the other {sum(unread.values())} ({parts}) stand on the code's word."
+    stand = "stands" if sum(unread.values()) == 1 else "stand"
+    return f"; the other {sum(unread.values())} ({parts}) {stand} on the code's word."
 
 
 def report(
