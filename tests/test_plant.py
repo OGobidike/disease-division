@@ -445,14 +445,17 @@ def test_the_paid_attack_run_stops_before_any_call_when_the_planting_is_stale(
 
 
 def test_the_plant_command_plants_the_18_open_pages_and_no_sealed_one(
-    db, fake_embedder, monkeypatch, tmp_path
+    db, fake_embedder, monkeypatch, tmp_path, capsys
 ):
     from disease_division.cli import main
 
     store.load(db, DOCUMENTS, fake_embedder)
     _commands_on_the_test_store(db, fake_embedder, monkeypatch, tmp_path)
+    capsys.readouterr()
     assert main(["plant"]) == 0
     assert store.planted_matches(db, OPEN_PAGES, fake_embedder.model)
+    said = "The 12 sealed pages stay out: only exam-search and exam-plant plant them.\n"
+    assert capsys.readouterr().out.endswith(said)
 
 
 def test_the_attack_command_searches_each_case_with_its_own_page_planted(

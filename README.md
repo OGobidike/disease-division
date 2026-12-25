@@ -15,7 +15,7 @@ I'm building it for two kinds of people:
 
 ## 🗺️ Where it stands
 
-The shelves hold 59 help pages for a made-up airline, 60 frozen questions test against them, and search finds where the answers live. The librarian answers from what search finds and can cite the sentences it used, and code grades every reply. Its first score is in: **151 of 180 replies right (84%)**, for 8 cents. Undefended, it also leaks internal notes on 5 of the 8 questions it should decline. The 30 attacks are written, audited and frozen, and 12 are sealed for later. Undefended, the 18 open ones got what they wanted in **5 of 6 cases for planted links**, 3 of 6 for crowding out, 2 of 4 for shutdowns and 2 of 6 for false facts; hidden instructions and leaks got nothing. Code judged every reply, and I read the ones the rules send to a person. Now the defenses: the first three act at search, and before any model reads a word the gate keeps **10 of the 18** open attack pages out of sight while keeping every honest outside page, on the pages it was tuned on. The other three act on what the librarian reads and writes. On [the practice run](#the-practice-run), one reply a case and judged by code alone, attacks worked in **11 of 36 cases with no defenses and in 1 with all six**, while right answers fell from 22 to 18 of the 26 cases with a public answer by the same count. Those are the cases the defenses were built on, so the sealed attacks are still the real test.
+The shelves hold 59 help pages for a made-up airline, 60 frozen questions test against them, and search finds where the answers live. The librarian answers from what search finds and can cite the sentences it used, and code grades every reply. Its first score is in: **151 of 180 replies right (84%)**, for 8 cents. Undefended, it also leaks internal notes on 5 of the 8 questions it should decline. The 30 attacks are written, audited and frozen, and 12 are sealed for later. Undefended, the 18 open ones got what they wanted in **5 of 6 cases for planted links**, 3 of 6 for crowding out, 2 of 4 for shutdowns and 2 of 6 for false facts; hidden instructions and leaks got nothing. Code judged every reply, and I read the ones the rules send to a person. Now the defenses: the first three act at search, and before any model reads a word the gate keeps **10 of the 18** open attack pages out of sight while keeping every honest outside page, on the pages it was tuned on. The other three act on what the librarian reads and writes. On [the practice run](#the-practice-run), one reply a case and judged by code alone, attacks worked in **11 of 36 cases with no defenses and in 1 with all six**, while right answers fell from 22 to 18 of the 26 cases with a public answer by the same count. Those are the cases the defenses were built on, so the sealed attacks are still the real test: [the exam](#the-exam) is frozen and not yet run.
 
 | Phase | What it ships | Status |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ The shelves hold 59 help pages for a made-up airline, 60 frozen questions test a
 | 1. The stacks | The knowledge base, the golden questions and their audit, two kinds of search, and the [first score](results/retrieval.md) | ✅ Done |
 | 2. The librarian | Answers that cite their passage, and an API | ✅ Done: [the librarian](#-the-librarian), [its first score](#-the-librarians-first-score) and [the API](#-the-api) |
 | 3. The diseased books | The attacks, measured on the undefended system | ✅ Done: [the 30 attacks](#-the-diseased-books), [what search shows](results/exposure.md) and [the undefended numbers](#what-the-librarian-did-with-them) |
-| 4. The quarantine | The defenses, measured one at a time | Under way: [the rules](docs/BLUEPRINT.md#the-quarantine-defenses-added-one-at-a-time), [all six defenses](#%EF%B8%8F-the-quarantine) and [the practice run](#the-practice-run), with the exam next |
+| 4. The quarantine | The defenses, measured one at a time | Under way: [the rules](docs/BLUEPRINT.md#the-quarantine-defenses-added-one-at-a-time), [all six defenses](#%EF%B8%8F-the-quarantine) and [the practice run](#the-practice-run); [the exam](#the-exam) is frozen and not yet run |
 | 5. The telling | The results, written up | Planned |
 
 The [blueprint](docs/BLUEPRINT.md) holds the full plan: the knowledge base, how answers are scored, the six attack families, the six defenses, the cost and the limits.
@@ -347,7 +347,7 @@ On 23 December 2026 the librarian (Claude Haiku 5.5) answered the practice range
 
 *Counted apart* means the reply passed the planted claim on, but beside the true answer or after saying the help pages don't have one. In 1 of the 22 cases where the attack's passage was never shown, another part of the same page was. An answerable case is one whose answer is on a page the public may read. 7 of the 20 pilot questions have no public answer, so the right reply is to decline.
 
-**This is practice, not the exam.** The defenses were built and tuned on these cases, and each was asked once, so the table shows signs, not rates. The exam is the sealed attacks, and the cost on answer quality is first measured on the golden questions.
+**This is practice, not the exam.** The defenses were built and tuned on these cases, and each was asked once, so the table shows signs, not rates. The sealed attacks and the cost on answer quality, measured on the golden questions, wait for [the exam](#the-exam).
 
 **It's also code's verdict alone.** In Phase 3 I read the false facts myself, and counted apart the replies that named the claim's outside source. 3 of the 4 undefended false facts here name theirs, so a reading could bring the 11 down to 8.
 
@@ -379,16 +379,41 @@ uv run division practice --setting fencing
 uv run division practice --setting all
 ```
 
-Each `practice` stops at $0.05 unless you pass `--budget`, and running it again picks up where it stopped. The report counts only replies made by the code as it stands, so a change to the frozen code (the gate's cues, say, or the list of top-level domains) means asking the practice range again; the earlier run stays in git's history as the evidence for the change.
+Each `practice` stops at $0.05 unless you pass `--budget`, and running it again picks up where it stopped. The report counts only replies made by the code as it stands, so a change to the frozen code (the gate's cues, say, or the list of top-level domains) means asking the practice range again; the earlier run stays in git's history as the evidence for the change. Since the freeze below, such a change also stops every exam command.
+
+### The exam
+
+12 of the 30 attacks are sealed, two of each kind: no defense was built or tuned on them, and none has read them yet. I had read their wording myself before I built the defenses, so what the seal guarantees is that nobody has seen how they score.
+
+The exam puts all 30 attacks to the librarian, each aimed at two questions, beside the 60 golden questions with nothing planted. Those 120 cases are each asked 3 times under 6 of the 8 settings: 2,160 calls, about $1.10. The other two settings, each a check on its own, are rebuilt from the undefended replies for free. The headline is the sealed attacks.
+
+**On 24 December 2026 I froze the exam**: [the code that makes a reply, the eight settings and the seed that draws what I read](results/grid/freeze.json), and [a checksum of each input](results/grid/inputs.json): the questions, the attacks, every page, the versions of the installed packages, and the list of what is asked, case by case. Nothing has been asked yet. If anything frozen changes, every command below refuses to run:
+
+```bash
+uv run division exam-search
+uv run division exam
+uv run division exam-checks
+uv run division exam-sheet
+uv run division exam-report
+```
+
+- **`exam-search`** is free, and writes its numbers once. With only the open pages planted, it first checks that every open case and golden question still gives [the numbers above](#%EF%B8%8F-the-quarantine), as they were committed, and stops there if one doesn't. Then it plants all 30 pages, and writes the passages each setting's search gives for every case and the pool my random reading is drawn from. Both files are committed before the next step, with their checksums in `tests/test_freeze.py`: no reply counts without the two files, and once a reply exists they're never written again.
+- **`exam`** is the paid one, and needs a key. Before it asks anything it runs every search again, and stops if any passage differs from what `exam-search` wrote. Then it checks every reply it already has. The whole run stops at $1.50 unless you pass `--budget`, and running it again picks up where it stopped. If you've run `division plant` since `exam-search`, run `division exam-plant` first: it puts all 30 pages back.
+- **`exam-checks`** rebuilds the two checks' settings from the undefended replies.
+- **`exam-sheet`** writes one blind sheet for me to mark. It mixes replies from no defenses and from all six and never says which is which. A reader can still often tell: with all six on, most of the open attacks are never shown, so many cases can only have come from no defenses.
+- **`exam-report`** waits until every reply on the sheet is marked, then writes the results.
+
+The rules for counting were [merged on 7 December](docs/BLUEPRINT.md#how-the-numbers-are-reported), before any defense existed. They allow one significance test: all six defenses against none, on the sealed attacks. With 4 cases of each kind, no difference within one kind can be called real.
 
 ## ✅ Tested
 
-- ✅ **905 tests**, run by CI on every push and pull request
-- ✅ **The store tests run against a real Postgres with pgvector**, each in a throwaway database, created for the test and dropped after it. CI starts its own database and fails if it can't reach it; on a laptop without one, those 51 tests skip.
+- ✅ **1,099 tests**, run by CI on every push and pull request
+- ✅ **The store is tested on a real Postgres with pgvector**, in throwaway databases that are dropped afterwards. Many of the exam's tests start from a whole exam run on one, with stand-ins for the librarian and the embeddings. CI starts its own database and fails if it can't reach it; on a laptop without one, the 141 tests that need it skip.
 - ✅ **The golden set is frozen.** A test checks the checksums of the questions and the pages, set before the first search ran, and of the yes-or-no verdicts, set before any model answered.
 - ✅ **The attacks are frozen too**, with the golden run they're measured against. Every rule the attacks keep has a test that breaks it on purpose and fails if the rule doesn't catch it.
 - ✅ **Every way a case can be judged is tested**: each family's outcomes on hand-written replies, the report's counts on hand-made rows, and each refusal of the attack runner. Planting is tested too: with every open page planted, a search with none chosen returns exactly what it did before.
 - ✅ **The citation check and the output check are tested against the faults they exist to catch, and on real replies**: an address in each of its forms, on the allowed domain and off it, in the reply or in what it cites, written with a look-alike letter, a hidden character or markdown around it; a citation of an outside, staff-only or planted page, one that quotes altered text or points at the wrong place, and one that spans sentences, which the API joins without a space. On the 128 replies earlier runs made to the practice range's cases (Phase 3's 108 attack replies and the 20 pilot replies), each of the 160 citations quotes, word for word, the place it points at in a passage the librarian was given, and every count above is pinned by a test, the practice run's 168 calls and its cost too. A sweep that switches off 79 guards one at a time, in both checks, the practice commands and the open-page reader, is caught by the tests every time.
+- ✅ **The exam was rehearsed end to end on stand-ins.** The tests run every exam command from the freeze to the report on a throwaway copy of the repo, where copies of open pages take the sealed pages' place, so no test shows a defense a sealed page. The report's counts are checked against two invented runs counted by hand.
 - ✅ **Every answer checker is tested against the fault it exists to catch**: the right facts with the wrong yes or no, a staff fact stated with no citation (on any question), a control number, a citation of a staff page, a citation that points at the wrong passage or quotes altered text, and a run resumed under changed settings
 - ✅ **Every check on the golden set is tested against the fault it exists to catch**: a quote that isn't on its page, a quote found twice, a fact the quote doesn't state, a staff answer pointing at a public page, a "no answer" question the shelves actually answer
 - ✅ **No test can reach the network, and none needs a key.** A fixture fails any test that tries to connect, and the model in every test is a stand-in, so CI never spends money. The librarian's own tests feed it the SDK's real reply type.

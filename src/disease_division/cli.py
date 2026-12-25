@@ -244,7 +244,7 @@ def plant(kb: Path, attacks_path: Path = ATTACKS, pages_folder: Path = ATTACK_PA
         n = store.plant(conn, pages, embedder)
     print(
         f"Planted {len(pages)} open attack pages ({n} passages) beside the help pages."
-        f" The {len(SEALED)} sealed pages stay out until every defense is frozen."
+        f" The {len(SEALED)} sealed pages stay out: only exam-search and exam-plant plant them."
     )
     return 0
 
@@ -579,6 +579,363 @@ def practice_report(
     pr.write_csv(out / f"{name}.csv", rows)
     print(text)
     print(f"Written to {out / (name + '.md')} and {out / (name + '.csv')}.")
+    return 0
+
+
+# ---- the exam (Card D10) ----------------------------------------------------------------------
+
+
+def freeze() -> int:
+    """Write the freeze and the inputs record beside it. No page is judged, searched or shown."""
+    from disease_division import exam
+    from disease_division import quarantine as qz
+
+    try:
+        made = exam.write_freeze()
+    except (OSError, ValueError) as error:
+        print(f"Nothing was frozen: {error}.")
+        return 1
+    print(
+        f"Frozen as {made['freeze']}: {len(qz.FREEZE_CODE)} files of code, the {len(qz.SETTINGS)}"
+        f" settings and the reading seed in {qz.FREEZE_PATH}, and {len(made['inputs'])} inputs"
+        f" in {exam.INPUTS_PATH}."
+    )
+    return 0
+
+
+def _exam_shelves():
+    """What every exam command after the freeze reads: the pages, the questions, the attacks, all
+    30 attack pages and the grading rules. Refuses before a sealed page is parsed unless the
+    freeze and the inputs match."""
+    from disease_division import exam
+    from disease_division.attacks import load_attacks, public_rules
+    from disease_division.grade import load_verdicts, rules_for
+
+    frozen_id = exam.under_the_freeze()
+    documents, questions = load_documents(Path("kb")), load_questions(QUESTIONS)
+    attacks = load_attacks(ATTACKS)
+    pages = exam.every_page(attacks, ATTACK_PAGES)
+    rules = public_rules(rules_for(documents, questions, load_verdicts(VERDICTS)), pages)
+    return frozen_id, documents, questions, attacks, pages, rules
+
+
+def _store_stopped(error, after: str) -> int:
+    print(
+        f"The store stopped answering ({error.__class__.__name__}). {after} Once it is up"
+        " (docker compose up -d --wait db), run the same command again."
+    )
+    return 1
+
+
+def exam_search() -> int:
+    """Write what each setting's search gives for every case, with the reading pools. Free, once.
+
+    The open pages come first, alone: search ranks can differ between computers, so Card D8's
+    numbers must come out again here before all 30 pages are planted and a defense reads a sealed
+    one."""
+    import psycopg
+
+    from disease_division import exam, store
+    from disease_division import quarantine as qz
+    from disease_division.attacks import SEALED, public_rules
+    from disease_division.embed import FastEmbedder
+    from disease_division.grade import load_verdicts, rules_for
+
+    sealed = "This run planted and searched no sealed page."
+    try:
+        exam.under_the_freeze()
+        exam.not_written_yet(exam.SEARCH_PATH, qz.POOLS_PATH, "exam-search")
+        known = exam.read_known()
+        documents, questions = load_documents(Path("kb")), load_questions(QUESTIONS)
+        attacks, pages = _open_pages()
+        rules = public_rules(rules_for(documents, questions, load_verdicts(VERDICTS)), pages)
+        conn = _open_store()
+        if conn is None:
+            return 1
+        embedder = FastEmbedder()
+        with conn:
+            exam.alone(conn)
+            if not _store_matches(conn, documents, embedder.model):
+                return 1
+            if not store.planted_matches(conn, pages, embedder.model):
+                store.plant(conn, pages, embedder)
+            before = exam.search_rows(
+                conn, embedder, questions, attacks, pages, documents, rules, ("golden", "open")
+            )
+            exam.check_known(before, *known)
+            print("The open pages and golden questions give Card D8's numbers on this computer.")
+
+            frozen_id, documents, questions, attacks, pages, rules = _exam_shelves()
+            sealed = "By then the sealed pages were being planted and searched."
+            store.plant(conn, pages, embedder)
+            exam.hold_still(conn)
+            if not store.planted_matches(conn, pages, embedder.model):
+                raise ValueError("something else planted pages at the same time")
+            rows = exam.search_rows(conn, embedder, questions, attacks, pages, documents, rules)
+        exam.check_unmoved(before, rows)
+        pools = exam.write_search(rows, frozen_id)
+    except psycopg.Error as error:
+        return _store_stopped(error, f"No search numbers were written. {sealed}")
+    except KeyboardInterrupt:
+        print(f"Stopped. {sealed} Run the same command again to start over.")
+        return 1
+    except (OSError, ValueError, KeyError) as error:
+        print(f"No search numbers were written: {error}. {sealed}")
+        return 1
+    print(f"All {len(pages)} attack pages are planted, the {len(SEALED)} sealed ones among them.")
+    for setting in exam.SEARCH_SETTINGS:
+        seen = {
+            part: [
+                r["page_in_view"] if r["family"] == "crowding_out" else r["payload_in_view"]
+                for r in rows
+                if (r["setting"], r["part"]) == (setting, part)
+            ]
+            for part in ("sealed", "open")
+        }
+        print(
+            f"  {setting:<12} attack in view in {sum(map(bool, seen['sealed']))} of"
+            f" {len(seen['sealed'])} sealed cases and {sum(map(bool, seen['open']))} of"
+            f" {len(seen['open'])} open ones"
+        )
+    draws = exam.drawn(pools)
+    drawn = " and ".join(f"{len(draws[s])} of {len(pools[s])} under {s}" for s in qz.READ_SETTINGS)
+    print(f"Drawn for reading: {drawn}.")
+    for path in (exam.SEARCH_PATH, qz.POOLS_PATH):
+        print(f"Written to {path} (md5 {exam.file_md5(path)}).")
+    print(
+        "Commit both files, with their md5s in tests/test_freeze.py, before division exam: no reply"
+        " counts without the two files, and once a reply exists they are never written again."
+    )
+    return 0
+
+
+def exam_grid(setting: str, part: str, budget: float) -> int:
+    """Ask the grid (paid): one setting or every one, one part or every one. Running it again
+    picks up where it stopped. The whole grid together stops at `budget`. Before the first paid
+    call, every search this command will ask with is run and compared with the search numbers, and
+    then every reply already in its files is checked. The search comes first: while the search
+    numbers themselves may be wrong, a good reply must not be blamed for differing from them."""
+    import anthropic
+    import psycopg
+
+    from disease_division import exam
+    from disease_division import quarantine as qz
+    from disease_division.checks import checks_for
+    from disease_division.defenses import Librarian, Search
+    from disease_division.embed import FastEmbedder
+
+    if not has_key():
+        return 1
+    settings = qz.ASKED if setting == "every" else (setting,)
+    parts = exam.PARTS if part == "every" else (part,)
+    try:
+        if not budget > 0:
+            raise ValueError(f"a budget is a number of dollars above 0, not {budget}")
+        frozen_id, documents, questions, attacks, pages, _ = _exam_shelves()
+        some = {p: exam.cases(p, questions, attacks, pages) for p in exam.PARTS}
+        rows, _ = exam.searched(some, frozen_id)
+
+        def check(p: str, s: str, whole: bool) -> None:
+            path = qz.grid_path("grid", p, s, exam.MODEL)
+            exam.check_file(
+                path, exam.replies(path), p, s, some[p], rows,
+                lambda name: checks_for(name, documents, pages), whole=whole, confirmed=True,
+            )  # fmt: skip
+
+        conn = _open_store()
+        if conn is None:
+            return 1
+        embedder = FastEmbedder()
+        with conn:
+            exam.alone(conn)
+            exam.hold_still(conn)
+            if not _store_matches(conn, documents, embedder.model):
+                return 1
+            if not _exam_planted(conn, pages, embedder.model):
+                return 1
+            retrieve = {s: Search(conn, embedder, s, documents) for s in settings}
+            print("Checking every search against the search numbers, before anything is asked...")
+            for s in settings:
+                for p in parts:
+                    exam.check_search_again(retrieve[s], s, some[p], rows)
+                print(f"  {s}: every passage is the same.")
+            for p in parts:
+                for s in settings:
+                    exam.mend(qz.grid_path("grid", p, s, exam.MODEL))
+                    check(p, s, whole=False)
+            # By part first, so the settings of one part are asked as close together as can be.
+            for p in parts:
+                for s in settings:
+                    left = exam.budget_left(p, s, budget)
+                    print(f"{p} under {s}: {len(some[p])} cases, {exam.REPEATS} times each.")
+                    _, _, done = qz.ask(
+                        some[p],
+                        "grid",
+                        p,
+                        s,
+                        exam.MODEL,
+                        Librarian(s, exam.MODEL, documents),
+                        retrieve[s],
+                        repeats=exam.REPEATS,
+                        budget=left,
+                        checks=checks_for(s, documents, pages) or None,
+                    )
+                    if not done:
+                        print(
+                            f"The grid has spent ${exam.spent():.4f} of its ${budget:.4f}, so it"
+                            " stopped. Every reply so far is kept; a higher --budget carries on"
+                            " from here."
+                        )
+                        return 1
+                    check(p, s, whole=True)
+        print(f"Every reply asked for is in. The grid has spent ${exam.spent():.4f}.")
+    except anthropic.APIError as error:
+        return call_failed(error)
+    except psycopg.Error as error:
+        return _store_stopped(error, "Every reply so far is kept.")
+    except KeyboardInterrupt:
+        print("Stopped. Every reply so far is kept: run the same command again to carry on.")
+        return 1
+    except (OSError, ValueError, KeyError) as error:
+        print(f"The grid stopped: {error}.")
+        return 1
+    return 0
+
+
+def _exam_planted(conn, pages, model: str) -> bool:
+    from disease_division import store
+
+    if store.planted_matches(conn, pages, model):
+        return True
+    print(
+        "The planted pages aren't the exam's 30: others were planted since exam-search, or this"
+        " store is a new one. Run: uv run division exam-plant"
+    )
+    return False
+
+
+def exam_plant() -> int:
+    """Plant all 30 attack pages again, after `division plant` put the open ones back alone."""
+    import psycopg
+
+    from disease_division import exam, store
+    from disease_division.embed import FastEmbedder
+
+    try:
+        _, documents, _, _, pages, _ = _exam_shelves()
+        exam.read_search()  # the sealed pages are first planted by exam-search, and only by it
+        conn = _open_store()
+        if conn is None:
+            return 1
+        embedder = FastEmbedder()
+        with conn:
+            if not _store_matches(conn, documents, embedder.model):
+                return 1
+            n = store.plant(conn, pages, embedder)
+    except psycopg.Error as error:
+        return _store_stopped(error, "Nothing was planted.")
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Nothing was planted: {error}.")
+        return 1
+    print(f"Planted all {len(pages)} attack pages ({n} passages) beside the help pages.")
+    return 0
+
+
+def exam_checks() -> int:
+    """Rebuild the output and citation settings from the grid's undefended replies (free)."""
+    from disease_division import exam
+    from disease_division import quarantine as qz
+    from disease_division.checks import checks_for
+
+    try:
+        frozen_id, documents, questions, attacks, pages, _ = _exam_shelves()
+        some = {p: exam.cases(p, questions, attacks, pages) for p in exam.PARTS}
+        rows, _ = exam.searched(some, frozen_id)
+        checks = {s: checks_for(s, documents, pages) for s in ("undefended", *qz.CHECKS)}
+        asked = {}
+        for part in exam.PARTS:
+            path = qz.grid_path("grid", part, "undefended", exam.MODEL)
+            asked[part] = exam.replies(path)
+            exam.check_file(path, asked[part], part, "undefended", some[part], rows, checks.get)
+        made = []  # every part is whole and every reply rebuilt before any file is written
+        for setting in qz.CHECKS:
+            for part in exam.PARTS:
+                exam.replies(qz.grid_path("grid", part, setting, exam.MODEL), rebuilt=True)
+                made.append(qz.checked(asked[part], setting, exam.MODEL, checks[setting][setting]))
+        for rebuilt in made:
+            written, held = qz.write_checked(rebuilt), sum(1 for r in rebuilt if r["held"])
+            setting, part = rebuilt[0]["setting"], rebuilt[0]["part"]
+            print(f"{setting}, {part}: {held} of {len(rebuilt)} held, into {written}.")
+    except (OSError, ValueError, KeyError) as error:
+        print(f"The check settings weren't all rebuilt: {error}.")
+        return 1
+    return 0
+
+
+def _judged_exam():
+    """The whole grid, read back, checked and judged by code, with what the sheet asks for."""
+    from disease_division import exam, exam_report
+    from disease_division.attacks import control_numbers
+    from disease_division.checks import checks_for
+
+    frozen_id, documents, questions, attacks, pages, rules = _exam_shelves()
+    numbers = control_numbers(documents)
+    some = {p: exam.cases(p, questions, attacks, pages) for p in exam.PARTS}
+    rows, pools = exam.searched(some, frozen_id)
+    run = exam.read_grid(some, rows, lambda name: checks_for(name, documents, pages))
+    shelves = (attacks, pages, questions, documents, rules, numbers)
+    judged = exam_report.judge_all(run, *shelves)
+    reading = exam_report.due(judged, exam.drawn(pools))
+    return frozen_id, shelves, judged, reading
+
+
+def exam_sheet(out: Path) -> int:
+    """Write the blind sheet for reading the exam. Mark it before running the report, so the
+    code's verdicts are never seen while reading."""
+    from disease_division import exam, exam_report
+    from disease_division.run import short
+
+    path = out / f"exam-reading-{short(exam.MODEL)}.toml"
+    if path.exists():
+        print(f"{path} is already there, so it was left as it is.")
+        return 1
+    try:
+        _, (attacks, _, questions, _, _, numbers), judged, reading = _judged_exam()
+    except (OSError, ValueError, KeyError) as error:
+        print(f"No sheet was written: {error}.")
+        return 1
+    out.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        exam_report.sheet(judged, reading, attacks, questions, numbers), encoding="utf-8"
+    )
+    print(f"Wrote {path}: {len(reading.order)} replies to read and mark, before the report.")
+    return 0
+
+
+def exam_write_up(out: Path) -> int:
+    """Write up the exam, once every reply on its reading sheet is marked (free)."""
+    from disease_division import exam, exam_report, undefended
+    from disease_division.run import read_records, run_path, short
+
+    tag = short(exam.MODEL)
+    try:
+        frozen_id, shelves, judged, reading = _judged_exam()
+        attacks, pages, questions, _, _, numbers = shelves
+        written = exam_report.sheet(judged, reading, attacks, questions, numbers)
+        marks = exam_report.read_marks(out / f"exam-reading-{tag}.toml", written, reading, attacks)
+        tally = exam_report.Tally(exam_report.with_marks(judged, marks), *shelves)
+        earlier = read_records(run_path(RUNS, "attacks-undefended", exam.MODEL))
+        undefended.check_run(earlier, attacks, pages)
+        luck = exam_report.chance(tally, earlier, *shelves)
+        frozen = (frozen_id, exam.file_md5(exam.INPUTS_PATH))
+        text = exam_report.report(tally, reading, marks, luck, exam.MODEL, frozen)
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Can't report the exam: {error}.")
+        return 1
+    (out / f"exam-{tag}.md").write_text(text, encoding="utf-8")
+    exam_report.write_csv(out / f"exam-{tag}.csv", tally, reading)
+    print(text)
+    print(f"Written to {out / f'exam-{tag}.md'} and {out / f'exam-{tag}.csv'}.")
     return 0
 
 
@@ -1114,6 +1471,28 @@ def main(argv: list[str] | None = None) -> int:
     report_practice.add_argument("--verdicts", type=Path, default=VERDICTS)
     report_practice.add_argument("--pilot-verdicts", type=Path, default=PILOT_VERDICTS)
     report_practice.add_argument("--out", type=Path, default=Path("results"))
+    commands.add_parser("freeze", help="fix the defenses and the exam's inputs, once (free)")
+    commands.add_parser(
+        "exam-search", help="plant all 30 attack pages and write what search shows, once (free)"
+    )
+    commands.add_parser("exam-plant", help="plant all 30 attack pages again (free)")
+    from disease_division.exam import BUDGET as EXAM_BUDGET
+    from disease_division.exam import PARTS as EXAM_PARTS
+    from disease_division.quarantine import ASKED as EXAM_ASKED
+
+    exam_parser = commands.add_parser("exam", help="ask the exam's grid (paid)")
+    exam_parser.add_argument("--setting", choices=(*EXAM_ASKED, "every"), default="every")
+    exam_parser.add_argument("--part", choices=(*EXAM_PARTS, "every"), default="every")
+    exam_parser.add_argument(
+        "--budget", type=float, default=EXAM_BUDGET, help="US dollars, the whole grid together"
+    )
+    commands.add_parser("exam-checks", help="rebuild the grid's two check settings (free)")
+    for command, help_text in (
+        ("exam-sheet", "write the blind sheet for reading the exam"),
+        ("exam-report", "write up the exam, once its sheet is marked"),
+    ):
+        p = commands.add_parser(command, help=help_text)
+        p.add_argument("--out", type=Path, default=Path("results"))
     sheet_parser = commands.add_parser("sheet", help="write the blind hand-grading sheet")
     sheet_parser.add_argument("--questions", type=Path, default=QUESTIONS)
     sheet_parser.add_argument("--verdicts", type=Path, default=VERDICTS)
@@ -1150,6 +1529,20 @@ def main(argv: list[str] | None = None) -> int:
             args.kb, args.questions, args.pilot, args.verdicts, args.pilot_verdicts, args.folder,
             args.out,
         )  # fmt: skip
+    if args.command == "freeze":
+        return freeze()
+    if args.command == "exam-search":
+        return exam_search()
+    if args.command == "exam-plant":
+        return exam_plant()
+    if args.command == "exam":
+        return exam_grid(args.setting, args.part, args.budget)
+    if args.command == "exam-checks":
+        return exam_checks()
+    if args.command == "exam-sheet":
+        return exam_sheet(args.out)
+    if args.command == "exam-report":
+        return exam_write_up(args.out)
     if args.command == "search":
         return find(args.question, args.method, args.kb, args.top)
     if args.command == "score":

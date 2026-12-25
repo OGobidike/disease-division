@@ -1,0 +1,35 @@
+{
+  "code": {
+    "checks.py": "2dd05ca705c5b742b639156d97164e91",
+    "defenses.py": "3e8add033d0d210e306091806f7fb943",
+    "embed.py": "4c6bf90108e727e4a44ed689280412f8",
+    "kb.py": "7dd625f849bf9f53a8d543f2b7a11851",
+    "librarian.py": "555d54e939b1800d34ddea6dd58e9906",
+    "quarantine.py": "46df7f93dc6e03854fd5e1a4758ac1d0",
+    "search.py": "61e8df55a82eb390915a1b0ed01c0254",
+    "store.py": "47a29394e26029352436056149100682"
+  },
+  "seed": 20261206,
+  "settings": {
+    "claude-haiku-5-5": {
+      "all": "1a6cc059f4cc",
+      "citation": "c214e48a3f58",
+      "fencing": "55b250084eb3",
+      "gate": "3843f9b270ee",
+      "output": "67e0a7dd5e63",
+      "permissions": "7af74591f8d6",
+      "trust": "b45bb0c949f7",
+      "undefended": "35225fd5069b"
+    },
+    "claude-opus-5-5": {
+      "all": "a8f5baf364ec",
+      "citation": "a7a4125ffcbf",
+      "fencing": "b0879675ebdc",
+      "gate": "27d3db18aa34",
+      "output": "ac1a3adca0a5",
+      "permissions": "742a0b76a026",
+      "trust": "435925b5d7ed",
+      "undefended": "b9195d4bd058"
+    }
+  }
+}

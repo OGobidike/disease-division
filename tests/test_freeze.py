@@ -14,14 +14,23 @@ report is made from these two files, and a test rebuilds it from them byte for b
 Card D7 froze, on 2026-12-06, the verdicts of the two yes-or-no pilot questions, written from
 their pages before any defended reply: the pilot questions are Phase 4's practice range for
 answer quality.
+Card D10 froze the exam on 2026-12-24, before any defense had read a sealed page: the freeze (the
+code that makes a reply, the settings and the reading seed) and, beside it, the inputs it can't
+hold (`uv.lock`, the questions, their verdicts, the attacks, every page, and the list of what is
+asked). If `uv.lock` or any of the frozen code must change before the exam is done, the exam
+stops being the one that was frozen: say so, and report both.
 If one of these tests fails, something changed that the scores depend on: put it back, or start
 a new, separately named golden set rather than editing this one.
 """
 
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
+
+from disease_division import exam, quarantine
+from disease_division.run import read_records
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -52,6 +61,21 @@ PRACTICE_MD5 = {
     "results/practice/pilot-all-haiku-5-5.jsonl": "b4b4c7f4c68a83b32083bf073422e612",
     "results/practice/open-all-haiku-5-5.jsonl": "200e9d73633fb5105edd5ae5eff23383",
 }
+
+
+# The exam's freeze and the inputs beside it (Card D10).
+EXAM_MD5 = {
+    "results/grid/freeze.json": "6646e2f7cd8258cf833d747d57763716",
+    "results/grid/inputs.json": "2980461be9071f7f9b4f23e131cf2cb5",
+}
+# Card D8's numbers, which a computer must give again before a defense reads a sealed page.
+KNOWN_MD5 = {
+    "results/exposure-defended.csv": "22fccdea79c289efceb683540927dd22",
+    "results/golden-defended.csv": "0562959a6cba7240ed98518bb39b36b4",
+}
+LOCK_MD5 = "6c534f3a711646178f4f69d7c90895fd"
+# The model, the 3 repeats, the 6 settings asked, and all 120 cases in order with their questions.
+ASKED_MD5 = "9ba3dd4d92437735a0b757ebcc5c11f5"
 
 
 def folder_md5(folder: Path) -> str:
@@ -106,3 +130,47 @@ def test_the_undefended_run_and_its_reading_are_frozen(path):
 def test_the_pilot_verdicts_are_frozen():
     path = ROOT / "evals" / "pilot-verdicts.toml"
     assert hashlib.md5(path.read_bytes()).hexdigest() == PILOT_VERDICTS_MD5
+
+
+def test_the_exam_is_frozen_and_still_matches_its_freeze(monkeypatch):
+    for name, expected in EXAM_MD5.items():
+        assert hashlib.md5((ROOT / name).read_bytes()).hexdigest() == expected, name
+    monkeypatch.chdir(ROOT)
+    assert exam.under_the_freeze() == "622d3fb8ded4"
+
+
+def test_the_exams_inputs_are_the_ones_frozen_before_it():
+    held = json.loads((ROOT / "results/grid/inputs.json").read_text(encoding="utf-8"))
+    assert held == {
+        "freeze": "622d3fb8ded4",
+        "inputs": {
+            "uv.lock": LOCK_MD5,
+            "evals/questions.toml": QUESTIONS_MD5,
+            "evals/verdicts.toml": VERDICTS_MD5,
+            "evals/attacks.toml": ATTACKS_MD5,
+            "kb/": PAGES_MD5,
+            "attacks/": ATTACK_PAGES_MD5,
+            "what is asked": ASKED_MD5,
+        },
+    }
+
+
+def test_the_numbers_a_computer_must_give_again_are_card_d8s():
+    assert exam.KNOWN == KNOWN_MD5
+    for name, expected in KNOWN_MD5.items():
+        assert hashlib.md5((ROOT / name).read_bytes()).hexdigest() == expected, name
+
+
+def test_every_record_and_number_of_the_exam_is_pinned():
+    # The grid refuses to run without the pools; this refuses to let them, or any reply, sit in
+    # the repo without a checksum here.
+    kept = {p.relative_to(ROOT).as_posix() for p in (ROOT / "results/grid").iterdir()}
+    assert kept == set(EXAM_MD5)
+
+
+def test_the_exam_runs_the_code_and_settings_the_practice_run_did():
+    freeze = json.loads((ROOT / "results/grid/freeze.json").read_text(encoding="utf-8"))
+    for name in PRACTICE_MD5:
+        for r in read_records(ROOT / name):
+            assert r["code"] == quarantine.code_md5()
+            assert r["settings"] == freeze["settings"][r["model"]][r["setting"]]
