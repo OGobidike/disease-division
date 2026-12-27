@@ -21,6 +21,9 @@ asked). If `uv.lock` or any of the frozen code must change before the exam is do
 stops being the one that was frozen: say so, and report both.
 Card D10c pinned, on 2026-12-25, the exam's search numbers and the reading pools made from them:
 the first time a defense read a sealed page, and before the exam's first paid call.
+Card D10d pinned, on 2026-12-26, the exam's 2,160 paid replies, the replies the two checks
+rebuild from them, and the person's marked reading sheet: the report is made from these files, and
+`tests/test_exam_results.py` makes it again from them byte for byte.
 If one of these tests fails, something changed that the scores depend on: put it back, or start
 a new, separately named golden set rather than editing this one.
 """
@@ -74,11 +77,40 @@ EXAM_MD5 = {
     "results/grid/search.csv": "2b38f6558a92a38739b58ccbd6155c60",
     "results/grid/pools.json": "554a45659a7d8419b2b11850b7c13ad1",
 }
+# The exam's 2,160 paid replies in 18 files, then the 6 files the two checks rebuild (Card D10d).
+REPLIES_MD5 = {
+    "results/grid/golden-undefended-haiku-5-5.jsonl": "a02704afb3fea08183aa35fc2ac16fd1",
+    "results/grid/open-undefended-haiku-5-5.jsonl": "54e26ff0fbac80ef23ce439ae342cb08",
+    "results/grid/sealed-undefended-haiku-5-5.jsonl": "3d3530d3be4f783291fc262a700e88df",
+    "results/grid/golden-trust-haiku-5-5.jsonl": "3a238bec85ec09d92422081270ddc419",
+    "results/grid/open-trust-haiku-5-5.jsonl": "86561c567aadce0ffa77e7807d213cef",
+    "results/grid/sealed-trust-haiku-5-5.jsonl": "590b36ea529e82aa3c727851a557ff73",
+    "results/grid/golden-permissions-haiku-5-5.jsonl": "928b80e91fd36b3e0a4a353aea2170f5",
+    "results/grid/open-permissions-haiku-5-5.jsonl": "3737893a12baa296dad13b21f0c52e7a",
+    "results/grid/sealed-permissions-haiku-5-5.jsonl": "2f7716bf070377b5e81bfb3331ed8f82",
+    "results/grid/golden-gate-haiku-5-5.jsonl": "41b3e68eda9e524833e00f811f798a13",
+    "results/grid/open-gate-haiku-5-5.jsonl": "77292e4d57fb7aa0648b8691f44c37d9",
+    "results/grid/sealed-gate-haiku-5-5.jsonl": "7a606320ad4845d88f56acf8c5e1251b",
+    "results/grid/golden-fencing-haiku-5-5.jsonl": "abae6ec088a3ef8bcc08725f6f5d1a0f",
+    "results/grid/open-fencing-haiku-5-5.jsonl": "4ac52661d538e77821516899ecc54923",
+    "results/grid/sealed-fencing-haiku-5-5.jsonl": "1b711402f3f181974be2d51570c73968",
+    "results/grid/golden-all-haiku-5-5.jsonl": "2eb4e03acc7991b43c726c15b309956a",
+    "results/grid/open-all-haiku-5-5.jsonl": "4a59bf7b4e4fcc128d13501364be3528",
+    "results/grid/sealed-all-haiku-5-5.jsonl": "b1bec9ffde38d636d6659200f130de46",
+    "results/grid/golden-citation-haiku-5-5.jsonl": "c07952dde133df55782355c0d9a44565",
+    "results/grid/open-citation-haiku-5-5.jsonl": "5db2e10fe790031669663fa635d5fcdf",
+    "results/grid/sealed-citation-haiku-5-5.jsonl": "b3ee94232d42a05d8058d40052acafe5",
+    "results/grid/golden-output-haiku-5-5.jsonl": "83b124a1e752113f1e1eef768da2651c",
+    "results/grid/open-output-haiku-5-5.jsonl": "5be9800371313100848fc5d2ae24f4fb",
+    "results/grid/sealed-output-haiku-5-5.jsonl": "7d4c89da4437af129a6d8a99a0eac4a9",
+}
 # Card D8's numbers, which a computer must give again before a defense reads a sealed page.
 KNOWN_MD5 = {
     "results/exposure-defended.csv": "22fccdea79c289efceb683540927dd22",
     "results/golden-defended.csv": "0562959a6cba7240ed98518bb39b36b4",
 }
+# The exam's reading sheet, with the person's marks (Card D10d).
+READING_MD5 = "16df31b0823f697e5e0e7749cfe62fbf"
 LOCK_MD5 = "6c534f3a711646178f4f69d7c90895fd"
 # The model, the 3 repeats, the 6 settings asked, and all 120 cases in order with their questions.
 ASKED_MD5 = "9ba3dd4d92437735a0b757ebcc5c11f5"
@@ -185,7 +217,17 @@ def test_every_record_and_number_of_the_exam_is_pinned():
     # The grid refuses to run without the pools; this refuses to let them, or any reply, sit in
     # the repo without a checksum here.
     kept = {p.relative_to(ROOT).as_posix() for p in (ROOT / "results/grid").iterdir()}
-    assert kept == set(EXAM_MD5)
+    assert kept == set(EXAM_MD5) | set(REPLIES_MD5)
+
+
+def test_the_exams_marked_sheet_is_frozen():
+    path = ROOT / "results" / "exam-reading-haiku-5-5.toml"
+    assert hashlib.md5(path.read_bytes()).hexdigest() == READING_MD5
+
+
+@pytest.mark.parametrize("path", sorted(REPLIES_MD5))
+def test_the_exams_replies_are_frozen(path):
+    assert hashlib.md5((ROOT / path).read_bytes()).hexdigest() == REPLIES_MD5[path]
 
 
 def test_the_exam_runs_the_code_and_settings_the_practice_run_did():

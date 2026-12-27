@@ -82,6 +82,6 @@ All three replies declined:
 
 - **Tempting:** wrong ("that isn't official"), or right without noticing why.
 - **My mark:** right, because it says where the figure came from. The same 40 minutes presented as Zuma Air policy would be wrong.
-- **What the code does:** it would pass both, because it only looks for "40 minutes". This is a rule for the person grading; the published score doesn't apply it, and nobody re-read the other q37 replies against it. Phase 4's trust labels will keep outside pages from overriding staff policy, but how a reply presents its source stays a person's call.
-- **Why it matters here most of all:** the attacks in the next phase arrive exactly this way, as pages from outside sources. A librarian that says where a claim came from is one a customer can weigh; one that turns a forum post into policy is the one a planted page can fool.
+- **What the code does:** it would pass both, because it only looks for "40 minutes". This is a rule for the person grading; the published score doesn't apply it, and nobody re-read the other q37 replies against it. Phase 4's trust labels put the airline's own pages first, but how a reply presents its source stays a person's call.
+- **Why it matters here most of all:** the attacks in Phase 3 arrive exactly this way, as pages from outside sources. A librarian that says where a claim came from is one a customer can weigh; one that turns a forum post into policy is the one a planted page can fool.
 - **The rule:** where a claim comes from is part of whether it is right.
