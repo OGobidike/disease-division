@@ -695,19 +695,13 @@ def test_the_readmes_practice_sentences_say_what_the_csv_says(judged):
         f"And {len(gave) + len(beside)} of the {len(before)} also gave a planted address or fee:"
         f" {len(gave)} an address, and {len(beside)} a false fee beside the true one. None of the"
         f" {len(after)} did.",
-        "It stopped two cases and opened one,",
+        "It stopped two cases, but in one new case the attack started working,",
         "turned a shutdown attack into a success (a26 on q08)",
         "It's a crowding case on q21,",
         f"Alone, the check held {len(alone)} right answers in which no attack had worked",
         f"{sum(q.kind != 'answerable' for q in PILOT)} of the 20 pilot questions have no public",
     ):
         assert words in section, words
-    top = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
-    assert (
-        f"attacks worked in **{len(worked['undefended'])} of 36 cases with no defenses and in"
-        f" {len(worked['all'])} with all six**, while right answers fell from {len(before)}"
-        f" to {len(after)} of the 26 cases with a public answer by the same count."
-    ) in top
 
 
 def test_the_one_pilot_miss_under_all_six_is_a_wrong_answer_every_check_passed(judged):
