@@ -203,9 +203,10 @@ def test_search_feeds_the_librarian_its_passages(db, fake_embedder):
     from disease_division import store
     from disease_division.cli import retriever
     from disease_division.librarian import PASSAGES as N
+    from disease_division.search import search
 
     store.load(db, DOCUMENTS, fake_embedder)
-    retrieve = retriever(db, fake_embedder, DOCUMENTS)
+    retrieve = retriever(db, fake_embedder, DOCUMENTS, search)
     passages = retrieve("How much does it cost to change a Savanna fare?")
     assert len(passages) == N and all(isinstance(p, Passage) for p in passages)
     assert len({p.id for p in passages}) == N

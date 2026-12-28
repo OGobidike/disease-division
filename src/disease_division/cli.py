@@ -1011,7 +1011,7 @@ def _store_matches(conn, documents, model: str) -> bool:
 def find(question: str, method: str, kb: Path, top: int) -> int:
     """Show the passages a method finds for one question."""
     from disease_division.embed import FastEmbedder
-    from disease_division.search import search
+    from disease_division.search_fixed import search
 
     documents = load_documents(kb)
     passages = {p.id: p for p in all_passages(documents)}
@@ -1200,10 +1200,10 @@ def call_failed(error) -> int:
     return 1
 
 
-def retriever(conn, embedder, documents):
-    """Search the store the librarian's way: the first PASSAGES results of its method."""
+def retriever(conn, embedder, documents, search):
+    """Search the store the librarian's way: the first PASSAGES results of its method. `search` is
+    the help desk's fixed search, or the one the golden score was measured with."""
     from disease_division.librarian import METHOD
-    from disease_division.search import search
 
     passages = {p.id: p for p in all_passages(documents)}
 
@@ -1219,6 +1219,7 @@ def ask(question: str, model_name: str, kb: Path, closed_book: bool) -> int:
 
     from disease_division.embed import FastEmbedder
     from disease_division.librarian import Claude
+    from disease_division.search_fixed import search
 
     if not has_key():
         return 1
@@ -1232,7 +1233,7 @@ def ask(question: str, model_name: str, kb: Path, closed_book: bool) -> int:
         with conn:
             if not _store_matches(conn, documents, embedder.model):
                 return 1
-            passages = retriever(conn, embedder, documents)(question)
+            passages = retriever(conn, embedder, documents, search)(question)
     try:
         reply = Claude(model_name).answer(question, passages, closed_book=closed_book)
     except anthropic.APIError as error:
@@ -1255,6 +1256,7 @@ def run_questions(questions, model_name, kb, path, repeats, budget, closed_book)
     from disease_division.embed import FastEmbedder
     from disease_division.librarian import Claude
     from disease_division.run import run
+    from disease_division.search import search
 
     documents = load_documents(kb)
     model = Claude(model_name)
@@ -1275,7 +1277,7 @@ def run_questions(questions, model_name, kb, path, repeats, budget, closed_book)
             with conn:
                 if not _store_matches(conn, documents, embedder.model):
                     return 1
-                retrieve = retriever(conn, embedder, documents)
+                retrieve = retriever(conn, embedder, documents, search)
                 calls, spent, finished = run(questions, model, retrieve, path, repeats, budget)
     except anthropic.APIError as error:
         return call_failed(error)
