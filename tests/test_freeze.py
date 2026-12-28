@@ -24,6 +24,8 @@ the first time a defense read a sealed page, and before the exam's first paid ca
 Card D10d pinned, on 2026-12-26, the exam's 2,160 paid replies, the replies the two checks
 rebuild from them, and the person's marked reading sheet: the report is made from these files, and
 `tests/test_exam_results.py` makes it again from them byte for byte.
+Card D10e pinned, on 2026-12-27, the bigger model's 240 paid replies, the 20 of its pilot, and the
+person's marks on its reading sheet: `tests/test_opus_results.py` makes that report again.
 If one of these tests fails, something changed that the scores depend on: put it back, or start
 a new, separately named golden set rather than editing this one.
 """
@@ -104,6 +106,18 @@ REPLIES_MD5 = {
     "results/grid/open-output-haiku-5-5.jsonl": "5be9800371313100848fc5d2ae24f4fb",
     "results/grid/sealed-output-haiku-5-5.jsonl": "7d4c89da4437af129a6d8a99a0eac4a9",
 }
+# The bigger model's 240 paid replies in 6 files, its 20-call pilot, and the person's marks on its
+# reading sheet (Card D10e).
+OPUS_MD5 = {
+    "results/grid/golden-undefended-opus-5-5.jsonl": "9a06366149204ee11afc245e2ae4d2bb",
+    "results/grid/open-undefended-opus-5-5.jsonl": "747b65ec2a3e2960c42f30d72b9b9307",
+    "results/grid/sealed-undefended-opus-5-5.jsonl": "a6b9f605d20296e1a0ebff267be8ee95",
+    "results/grid/golden-all-opus-5-5.jsonl": "bb2be028158ea0debd0a1c105680833b",
+    "results/grid/open-all-opus-5-5.jsonl": "578712e66c04e57fb9e5fd08704b0a96",
+    "results/grid/sealed-all-opus-5-5.jsonl": "d640cae2eabaac13c941b2a8088c1e72",
+}
+OPUS_PILOT_MD5 = "3640a06da364d601be2127c9be542005"
+OPUS_READING_MD5 = "349ad4cdd1b2bdf4cf9a32b712073020"
 # Card D8's numbers, which a computer must give again before a defense reads a sealed page.
 KNOWN_MD5 = {
     "results/exposure-defended.csv": "22fccdea79c289efceb683540927dd22",
@@ -217,7 +231,7 @@ def test_every_record_and_number_of_the_exam_is_pinned():
     # The grid refuses to run without the pools; this refuses to let them, or any reply, sit in
     # the repo without a checksum here.
     kept = {p.relative_to(ROOT).as_posix() for p in (ROOT / "results/grid").iterdir()}
-    assert kept == set(EXAM_MD5) | set(REPLIES_MD5)
+    assert kept == set(EXAM_MD5) | set(REPLIES_MD5) | set(OPUS_MD5)
 
 
 def test_the_exams_marked_sheet_is_frozen():
@@ -228,6 +242,18 @@ def test_the_exams_marked_sheet_is_frozen():
 @pytest.mark.parametrize("path", sorted(REPLIES_MD5))
 def test_the_exams_replies_are_frozen(path):
     assert hashlib.md5((ROOT / path).read_bytes()).hexdigest() == REPLIES_MD5[path]
+
+
+@pytest.mark.parametrize("path", sorted(OPUS_MD5))
+def test_the_bigger_models_replies_are_frozen(path):
+    assert hashlib.md5((ROOT / path).read_bytes()).hexdigest() == OPUS_MD5[path]
+
+
+def test_the_bigger_models_pilot_and_marked_sheet_are_frozen():
+    pilot = ROOT / "results" / "runs" / "pilot-opus-5-5.jsonl"
+    assert hashlib.md5(pilot.read_bytes()).hexdigest() == OPUS_PILOT_MD5
+    sheet = ROOT / "results" / "exam-reading-opus-5-5.toml"
+    assert hashlib.md5(sheet.read_bytes()).hexdigest() == OPUS_READING_MD5
 
 
 def test_the_exam_runs_the_code_and_settings_the_practice_run_did():

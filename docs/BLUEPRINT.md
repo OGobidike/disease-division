@@ -285,6 +285,8 @@ Written on 2026-12-25 (Card D10b), before the exam was asked and before any repl
 - **It is descriptive.** The exam has one confirmatory test and this isn't it. The report prints no p-value, and says how often Haiku's own 3 rounds disagreed on the same cases, which shows how much one reply can move by chance.
 - **Quality and cost sit beside it:** right answers of 60, staff-only and no-answer questions declined, outside-page answers right, other answerable questions declined or held, leaks, and the cost of an answer, for each model in each setting.
 
+**Asked, marked and reported on 2026-12-27 (Card D10e), under the same freeze and inputs as the exam:** 240 replies, $3.15, after a 20-call pilot, $0.21. Nothing above was changed for it. [The report](../results/exam-opus-5-5.md) follows these rules. The README adds one table that these rules didn't plan, [the open count made four ways](../README.md#the-same-exam-on-a-bigger-model), because I marked one kind of reply differently on the two models. I used no `A` (counted apart) on this sheet either.
+
 ### The cards
 
 | Card | Ships | Key |
@@ -294,7 +296,7 @@ Written on 2026-12-25 (Card D10b), before the exam was asked and before any repl
 | D9: the instruction and output defenses | Clear fencing and both checks, and the practice run's commands, merged before any practice reply exists | No |
 | D9b: the practice run ✅ | The open attacks and the pilot questions, once under `undefended`, `fencing` and `all` (168 calls, $0.08), with `citation` and `output` rebuilt from the `undefended` replies, judged by code: [the report](../results/practice-haiku-5-5.md) | Yes |
 | D10: the exam ✅ | The freeze and every command the exam needs, merged before any defense reads a sealed page; then the search numbers and the pools (Card D10c); then the Haiku grid (2,160 calls, $1.08), my reading and [the report](../results/exam-haiku-5-5.md) (Card D10d) | Yes |
-| D10b: the Opus slice | How it is counted and its commands, merged before Opus answers anything; then Opus 5.5, `undefended` and `all` (a 20-call pilot, then 240 calls, about $5.10), and the write-up | Yes |
+| D10b: the Opus slice ✅ | How it is counted and its commands, merged before Opus answers anything; then Opus 5.5, `undefended` and `all` (a 20-call pilot and 240 calls, $3.36 in all), my reading and [the report](../results/exam-opus-5-5.md) (Card D10e) | Yes |
 
 ## Phases
 
@@ -304,22 +306,22 @@ Written on 2026-12-25 (Card D10b), before the exam was asked and before any repl
 | 1. The stacks ✅ | Cards D1 and D1b: the pages, the golden set, its audit and checks. Card D2: the freeze, the two searches and the first score (right passage found) | No |
 | 2. The librarian ✅ | Card D3: the librarian, its checkers and the runner. Card D3b: the first score (151 of 180 replies right), checked by hand. Card D4: the API, in Docker | Yes |
 | 3. The diseased books ✅ | Card D5: 30 attack pages, audited and frozen, 12 of them to be sealed. Card D5b: the seal, planting, the checkers and [what search shows](../results/exposure.md). Card D6: judging and reading the run. Card D6b: the undefended numbers | Yes (D6b only) |
-| 4. The quarantine | Card D7: the rules, before any defended run. Card D8: the search-side defenses. Card D9: the instruction and output defenses. Card D9b: the practice run. Card D10: the exam. Card D10b: the Opus slice. Card D10c: the exam's search numbers. Card D10d: the exam's replies, my marks and [the report](../results/exam-haiku-5-5.md) | Yes (D9b onwards) |
+| 4. The quarantine ✅ | Card D7: the rules, before any defended run. Card D8: the search-side defenses. Card D9: the instruction and output defenses. Card D9b: the practice run. Card D10: the exam. Card D10b: the Opus slice. Card D10c: the exam's search numbers. Card D10d: the exam's replies, my marks and [the report](../results/exam-haiku-5-5.md). Card D10e: Opus's replies, my marks and [its report](../results/exam-opus-5-5.md) | Yes (D9b onwards) |
 | 5. The telling | README, results page, project page | No |
 
 Phases 0 and 1 cost nothing and give the first public result.
 
 ## Cost
 
-Phase 4's grid is 2,160 calls on Claude Haiku 5.5 (6 asked settings of 360 replies; each check alone reuses the undefended replies), then 260 on Claude Opus 5.5 (a 20-call pilot, then 240). At the sizes measured on Haiku so far (a golden call 1,924 tokens in and 489 out; an attack call 2,112 in and 692 out):
+Phase 4's grid is 2,160 calls on Claude Haiku 5.5 (6 asked settings of 360 replies; each check alone reuses the undefended replies), then 260 on Claude Opus 5.5 (a 20-call pilot, then 240).
 
-| Plan | Calls | Rough cost |
+| Plan | Calls | Cost |
 | --- | --- | --- |
 | The practice run (Card D9b) ✅ | 168 | $0.0824, measured |
 | The Haiku grid (Card D10d) ✅ | 2,160 | $1.0823, measured |
-| The Opus slice (Card D10b): `undefended` and `all`, one repeat, after a 20-call pilot | 260 | about $5.10 at Haiku's sizes; Opus may write more, which the pilot measures |
+| The Opus slice (Card D10e) ✅: `undefended` and `all`, one repeat, after a 20-call pilot | 260 | $3.3616, measured |
 
-All of it sits under a $10 ceiling, and every run stops at a budget of its own. Spent before Phase 4: about $0.17, mostly the golden run ($0.079) and the undefended attack run ($0.06). Spent in Phase 4 so far: $1.16, the two measured runs above. This replaces the first estimate, written before the plan was settled, of 2,520 calls under 7 settings.
+All of it sits under a $10 ceiling, and every run stops at a budget of its own. Spent before Phase 4: about $0.17, mostly the golden run ($0.079) and the undefended attack run ($0.06). Spent in Phase 4: $4.53, the three measured runs above. The Opus slice was put at about $5.10 beforehand, at the sizes measured on Haiku by then (a golden call 1,924 tokens in and 489 out; an attack call 2,112 in and 692 out). It cost less because Opus wrote less than half as many tokens a reply. The table replaces the first estimate, written before the plan was settled, of 2,520 calls under 7 settings.
 
 All paid runs happen on my own machine, with the key in a git-ignored `.env`.
 

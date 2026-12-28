@@ -1556,7 +1556,7 @@ def test_what_was_asked_is_said_as_it_was(rows):
         r for s, part in product(qz.ASKED, qz.STAGES["grid"]) for r in replies(s, part).values()
     ]
     assert {r["model"] for r in asked} == {"claude-haiku-5-5"} and len(asked) == 2160
-    said("It's also a small exam on one model.", opening())
+    said("It's also a small exam on one small model, Claude Haiku 5.5.", opening())
     section = exam_section()
     assert len(qz.SETTINGS) == 8 and len({r["attack"] for r in rows if r["attack"]}) == 30
     said("the code that makes a reply, the eight settings and the seed", section)
@@ -1575,8 +1575,6 @@ def test_what_the_exam_cost_is_what_its_replies_cost(rows):
     asked = [r for r in rows if r["setting"] in qz.ASKED]
     cost = sum(float(r["cost"]) for r in asked)
     assert sum(float(r["cost"]) for r in rows if r["setting"] not in qz.ASKED) == 0
-    with open(RESULTS / "practice-haiku-5-5.csv", encoding="utf-8") as handle:
-        practice = sum(float(r["cost"] or 0) for r in csv.DictReader(handle))
     calls = f"{len(asked):,} calls"
     said(
         f"{len(qz.ASKED)} of the {len(qz.SETTINGS)} settings: {calls}, for ${cost:.2f}.",
@@ -1585,6 +1583,5 @@ def test_what_the_exam_cost_is_what_its_replies_cost(rows):
     said(f"{calls} with longer attack pages in half of them, cost ${cost:.2f}.", README)
     plan = doc("BLUEPRINT.md")
     said(f"| The Haiku grid (Card D10d) ✅ | {len(asked):,} | ${cost:.4f}, measured |", plan)
-    said(f"Spent in Phase 4 so far: ${cost + practice:.2f}, the two measured runs above.", plan)
     said(f"{len(qz.ASKED)} settings, {len(asked):,} replies, ${cost:.2f}.", plan)
     said(f"then the Haiku grid ({calls}, ${cost:.2f}), my reading and [the report]", plan)
