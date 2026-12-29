@@ -2,9 +2,10 @@
 
 `POST /ask` takes a question and returns the librarian's answer, whether it declined, the sentences
 it cited, the passages it read, the tokens, the cost, and the fingerprint of the settings that made
-it. It is the same librarian the golden run scored (the same model, instructions and search), so
-what the API says is what the scores measure. `GET /health` says whether the store matches the
-pages, and costs nothing.
+it. It is the librarian the golden run scored, with the same model, instructions and settings, so
+it carries the same fingerprint. Its search has had one bug fixed since that run
+(`search_fixed.py`), which the fingerprint doesn't show. `GET /health` says whether the store
+matches the pages, and costs nothing.
 
 The API itself never shows a staff-only page: a staff passage the librarian read, or cited, comes
 back only as "(staff only)", with no id, title or text. So whatever staff-only content reaches
@@ -226,7 +227,7 @@ def build(documents: list[Document], embedder, model: Model, budget: float, url:
     from disease_division import store
     from disease_division.kb import all_passages
     from disease_division.librarian import METHOD, PASSAGES
-    from disease_division.search import search
+    from disease_division.search_fixed import search
 
     by_id = {p.id: p for p in all_passages(documents)}
 
