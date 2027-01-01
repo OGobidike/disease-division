@@ -373,7 +373,7 @@ def test_the_readmes_numbers_for_the_fix_are_the_scripts_output():
         ("before the practice run", "The golden run, the pilot and the undefended attacks"),
         ("the practice run", "The practice run"),
         ("the exam", "The exam's golden questions and open attacks"),
-        ("the bigger model", "The bigger model: its pilot and the same two parts"),
+        ("the bigger model", "Opus 5.5: its pilot and the same two parts"),
     ):
         hit, every, order = numbers(f"In all, {kind}")
         assert f"| {name} | {hit} of {every:,} | {order} |" in section

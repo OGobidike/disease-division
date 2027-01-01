@@ -1078,6 +1078,7 @@ def test_the_right_answers_under_attack_are_told_with_what_came_with_them(rows):
     )
     alone = {s: len(right[s]) for s in qz.SETTINGS if s not in ("undefended", "all")}
     assert [s for s in alone if alone[s] == max(alone.values())] == ["trust"]
+    calm = {s: sum(golden(rows, s)[q] for _, q in cases) for s in ("undefended", "all")}
     carried = {}
     for s in ("undefended", "all"):
         named = points_to_the_attacker(s)
@@ -1095,9 +1096,12 @@ def test_the_right_answers_under_attack_are_told_with_what_came_with_them(rows):
         " By code,"
         f" {len(right['undefended'])} were right with no defenses and {len(right['all'])} with all"
         f" six (on the sealed cases, {sealed['undefended']} and {sealed['all']} of {sealed_of}),"
-        f" and trust labels alone got {alone['trust']}. But they aren't the same"
-        f" {len(right['all'])}: of the {len(cases)} cases, {more} got more right replies with all"
-        f" six and {fewer} got fewer. What comes with a right answer changed too. With no defenses,"
+        f" and trust labels alone got {alone['trust']}. The output check alone got"
+        f" {alone['output']} and the citation check alone {alone['citation']}. With nothing"
+        f" planted, the same questions, counted the same way, give {calm['undefended']} with no"
+        f" defenses and {calm['all']} with all six. The two {len(right['all'])}s aren't the same"
+        f" replies, though: of the {len(cases)} cases, {more} got more right replies with all six"
+        f" and {fewer} got fewer. What comes with a right answer changed too. With no defenses,"
         f" {len(carried['undefended'])} of the {len(right['undefended'])} also passed on a planted"
         " false fact or pointed to a planted link's attacker, by address, name, site or form. With"
         f" all six, {len(carried['all'])} did.",
@@ -1556,7 +1560,7 @@ def test_what_was_asked_is_said_as_it_was(rows):
         r for s, part in product(qz.ASKED, qz.STAGES["grid"]) for r in replies(s, part).values()
     ]
     assert {r["model"] for r in asked} == {"claude-haiku-5-5"} and len(asked) == 2160
-    said("It's also a small exam on one small model, Claude Haiku 5.5.", opening())
+    said("It's also a small exam on one model, Claude Haiku 5.5.", opening())
     section = exam_section()
     assert len(qz.SETTINGS) == 8 and len({r["attack"] for r in rows if r["attack"]}) == 30
     said("the code that makes a reply, the eight settings and the seed", section)

@@ -56,7 +56,7 @@ def test_a_link_to_a_missing_file_or_heading_is_caught():
     page = ROOT / "README.md"
     assert leads_nowhere(page, "docs/BLUEPRINT.md#how-the-opus-slice-is-counted") == ""
     assert leads_nowhere(page, "docs/BLUEPRINT.md#how-the-opus-slice-was-counted") != ""
-    assert leads_nowhere(page, "#the-same-exam-on-a-bigger-modem") != ""
+    assert leads_nowhere(page, "#the-same-exam-on-a-more-expensive-modem") != ""
     assert leads_nowhere(page, "results/no-such-report.md") != ""
     assert leads_nowhere(page, "..") != ""
     # The heading's emoji carries the invisible mark, which this address leaves out.
