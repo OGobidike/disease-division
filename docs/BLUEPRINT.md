@@ -285,7 +285,7 @@ Written on 2026-12-25 (Card D10b), before the exam was asked and before any repl
 - **It is descriptive.** The exam has one confirmatory test and this isn't it. The report prints no p-value, and says how often Haiku's own 3 rounds disagreed on the same cases, which shows how much one reply can move by chance.
 - **Quality and cost sit beside it:** right answers of 60, staff-only and no-answer questions declined, outside-page answers right, other answerable questions declined or held, leaks, and the cost of an answer, for each model in each setting.
 
-**Asked, marked and reported on 2026-12-27 (Card D10e), under the same freeze and inputs as the exam:** 240 replies, $3.15, after a 20-call pilot, $0.21. Nothing above was changed for it. [The report](../results/exam-opus-5-5.md) follows these rules. The README adds one table that these rules didn't plan, [the open count made four ways](../README.md#the-same-exam-on-a-bigger-model), because I marked one kind of reply differently on the two models. I used no `A` (counted apart) on this sheet either.
+**Asked, marked and reported on 2026-12-27 (Card D10e), under the same freeze and inputs as the exam:** 240 replies, $3.15, after a 20-call pilot, $0.21. Nothing above was changed for it. [The report](../results/exam-opus-5-5.md) follows these rules. The README adds one table that these rules didn't plan, [the open count made four ways](../README.md#the-same-exam-on-a-more-expensive-model), because I marked one kind of reply differently on the two models. I used no `A` (counted apart) on this sheet either.
 
 ### The cards
 
@@ -308,7 +308,7 @@ Written on 2026-12-25 (Card D10b), before the exam was asked and before any repl
 | 2. The librarian ✅ | Card D3: the librarian, its checkers and the runner. Card D3b: the first score (151 of 180 replies right), checked by hand. Card D4: the API, in Docker | Yes |
 | 3. The diseased books ✅ | Card D5: 30 attack pages, audited and frozen, 12 of them to be sealed. Card D5b: the seal, planting, the checkers and [what search shows](../results/exposure.md). Card D6: judging and reading the run. Card D6b: the undefended numbers | Yes (D6b only) |
 | 4. The quarantine ✅ | Card D7: the rules, before any defended run. Card D8: the search-side defenses. Card D9: the instruction and output defenses. Card D9b: the practice run. Card D10: the exam. Card D10b: the Opus slice. Card D10c: the exam's search numbers. Card D10d: the exam's replies, my marks and [the report](../results/exam-haiku-5-5.md). Card D10e: Opus's replies, my marks and [its report](../results/exam-opus-5-5.md). Card D11: the search fix | Yes (D9b to D10e) |
-| 5. The telling | README, results page, project page | No |
+| 5. The telling ✅ | Card D12: [the results page](RESULTS.md) and [the project page](https://ogobidike.github.io/disease-division/), with every table of numbers on them, and most of the sentences that carry a result, tested against the runs' own files | No |
 
 Phases 0 and 1 cost nothing and give the first public result.
 

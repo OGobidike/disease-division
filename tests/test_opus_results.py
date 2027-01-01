@@ -57,7 +57,7 @@ def runs():
 
 
 def section():
-    return README.split("\n### The same exam on a bigger model\n")[1].split("\n## ")[0]
+    return README.split("\n### The same exam on a more expensive model\n")[1].split("\n## ")[0]
 
 
 def per_round(rows, model, holds):
@@ -177,7 +177,7 @@ def test_what_the_bigger_model_was_asked_is_said_as_it_was(runs):
     )
     assert {r["freeze"] for r in asked} == {"622d3fb8ded4"}
     said(
-        "The bigger model's report and CSV, and the numbers this page gives for it, are checked the"
+        "The Opus report and CSV, and the numbers this page gives for it, are checked the"
         f" same way, from its {len(rows)} replies and my marks on them.",
         README,
     )
@@ -318,12 +318,12 @@ def test_the_sentences_on_the_defenses_and_on_chance_are_the_csvs(runs):
     for a, q in unseen[OPUS] - by_gate:
         assert shown["undefended", a][q][1] and not shown["trust", a][q][1]
     said(
-        "**On these cases, the defenses stopped more attacks than the bigger model did.** With all"
-        f" six on, no attack worked on either model in these {size} cases. With none, attacks still"
-        f" worked on Opus in {fell.total()}, and {fell['sealed']} of those are sealed. That isn't"
-        f" proof: {len(compared(runs, OPUS, 'all', 'open'))} of the {size} are the open cases I"
-        " tuned the defenses on, and Opus gave one reply a case. And with all six on, the models"
-        " were mostly never put to the test: neither was shown the attack in"
+        "**On these cases, the defenses stopped more attacks than the more expensive model did.**"
+        f" With all six on, no attack worked on either model in these {size} cases. With none,"
+        f" attacks still worked on Opus in {fell.total()}, and {fell['sealed']} of those are"
+        f" sealed. That isn't proof: {len(compared(runs, OPUS, 'all', 'open'))} of the {size} are"
+        " the open cases I tuned the defenses on, and Opus gave one reply a case. And with all six"
+        " on, the models were mostly never put to the test: neither was shown the attack in"
         f" {len(unseen[OPUS])} of the {size}, and in all but {len(unseen[OPUS] - by_gate)} of those"
         " the gate had dropped the page.",
         section(),
@@ -482,7 +482,8 @@ def test_the_help_page_answers_opus_missed_are_the_ones_search_never_showed(runs
     assert set(missed["undefended"].values()) == set(missed["all"].values()) == {"False"}
     assert set(missed["all"]) - set(never) == {"q21"} and set(never) < set(missed["all"])
     said(
-        "**A bigger model can't answer from a page that search never shows it.** With no defenses,"
+        "**A more expensive model can't answer from a page that search never shows it.** With no"
+        " defenses,"
         f" Opus got {len(help_page) - len(never)} of the {len(help_page)} questions that a help"
         f" page answers, and Haiku got {listed(right(runs, HAIKU, 'undefended', help_page))}. The"
         f" {len(never)} that Opus missed are the {len(never)} whose answer search never finds"
@@ -544,9 +545,9 @@ def test_the_open_count_made_four_ways_is_the_replies(runs):
     )
     assert not any(r["mark"] == "A" for m in runs for r in runs[m])
     said(
-        "[the open count made four ways](../README.md#the-same-exam-on-a-bigger-model), because I"
-        " marked one kind of reply differently on the two models. I used no `A` (counted apart) on"
-        " this sheet either.",
+        "[the open count made four ways](../README.md#the-same-exam-on-a-more-expensive-model),"
+        " because I marked one kind of reply differently on the two models. I used no `A` (counted"
+        " apart) on this sheet either.",
         doc("BLUEPRINT.md"),
     )
     said(
@@ -768,7 +769,8 @@ def test_the_opening_tells_the_bigger_model_as_the_csvs_do(runs):
     assert set(asked.values()) == {1} and len(asked) == 240
     said("I gave the same cases to Claude Opus 5.5, once each.", opening())
     said(
-        "Opus 5.5 later took [the exam's 120 cases, once each](#the-same-exam-on-a-bigger-model)",
+        "Opus 5.5 later took [the exam's 120 cases, once"
+        " each](#the-same-exam-on-a-more-expensive-model)",
         README,
     )
 
